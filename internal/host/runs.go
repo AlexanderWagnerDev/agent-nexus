@@ -488,15 +488,25 @@ type versionCacheEntry struct {
 	version string
 }
 
-func runVersion(path string, args []string, timeout time.Duration) string {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+// newVersionCommand is the single place that builds a version probe, so the
+// hidden-window flags are covered by TestVersionCommandUsesHiddenWindow.
+func newVersionCommand(ctx context.Context, path string, args []string) (*exec.Cmd, error) {
 	name, argv, err := commandFor(path, args)
 	if err != nil {
-		return "unknown"
+		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, name, argv...)
 	hideProcessWindow(cmd)
+	return cmd, nil
+}
+
+func runVersion(path string, args []string, timeout time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd, err := newVersionCommand(ctx, path, args)
+	if err != nil {
+		return "unknown"
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return "unknown"
