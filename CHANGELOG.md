@@ -6,6 +6,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-11-28
+
+### Added
+
+- Grok CLI, Qwen Code, GitHub Copilot CLI and pi are first-class agents:
+  detection, session discovery, transcript, search and terminal resume, plus
+  native fork for Grok, Qwen and pi. Qwen (`qwen --acp`) and Copilot
+  (`copilot --acp`) also use the generic ACP structured driver. Formats are
+  documented in `docs/AGENT-INTEGRATIONS.md` and pinned by fixture tests.
+- Agent detection searches package-manager and version-manager install
+  directories (pnpm, yarn, volta, mise/asdf, nvm/fnm, Chocolatey, WindowsApps,
+  MacPorts and more) in addition to `PATH` and the user `PATH` registry entry.
+
+### Fixed
+
+- Cursor is no longer reported as installed when the only `agent` binary is
+  Grok CLI's; ambiguous versions are now checked before an agent is accepted.
+- The VS Code `copilot` shim is not reported as GitHub Copilot CLI; the real
+  CLI is identified through its `copilot version` output.
+- A Cursor or Devin adapter discovered through its store only is replaced once
+  the CLI appears, so the agent becomes runnable without a daemon restart.
+
 ## [0.1.20] - 2026-11-28
 
 ### Added

@@ -2,13 +2,13 @@
 
 A self-hosted control plane to discover, manage, and continue existing AI coding-agent sessions across Windows, Linux, and macOS.
 
-> **Status: v0.1.20 - current release.** Hub, host daemon, SAS host pairing, native session discovery, terminal resume, OpenCode/Codex structured chat, Claude through an ACP adapter, structured OpenCode/Codex/ACP forks, projects, pinned sessions, notification inbox and external channels, passkeys, Web Push with per-host preferences, transcript export and search, read-only Git review with live refresh, prompt templates and a durable prompt queue, a task board with dependencies and delegation, token/cost usage, multi-agent fan-out, project activity heatmaps, a keyboard shortcut overview, multi-user grants, a two-pane workspace, hub-signed and replay-protected host commands, signed and checksum-verified host auto-updates with idle gating and rollback, Windows process-tree termination, optional Prometheus metrics, a tested agent version matrix, host health and detail views, pixel-diff visual regression, a read-only MCP endpoint, the `nexus` terminal client and an English/German interface are implemented and runnable. Opt-in device-signed commands with replay protection are implemented for native clients; the browser UI remains cookie-authenticated. PostgreSQL and native apps are not implemented; real Claude/Gemini/Cursor/Devin model turns and deployment on three physical hosts have not been verified here. These are factual limitations, not release prerequisites. See [What works today](#what-works-today), [VERIFICATION.md](docs/VERIFICATION.md) and [Roadmap status](#roadmap-status).
+> **Status: v0.1.21 - current release.** Hub, host daemon, SAS host pairing, native session discovery, terminal resume, OpenCode/Codex structured chat, Claude through an ACP adapter, structured OpenCode/Codex/ACP forks, projects, pinned sessions, notification inbox and external channels, passkeys, Web Push with per-host preferences, transcript export and search, read-only Git review with live refresh, prompt templates and a durable prompt queue, a task board with dependencies and delegation, token/cost usage, multi-agent fan-out, project activity heatmaps, a keyboard shortcut overview, multi-user grants, a two-pane workspace, hub-signed and replay-protected host commands, signed and checksum-verified host auto-updates with idle gating and rollback, Windows process-tree termination, optional Prometheus metrics, a tested agent version matrix, host health and detail views, pixel-diff visual regression, a read-only MCP endpoint, the `nexus` terminal client and an English/German interface are implemented and runnable. Opt-in device-signed commands with replay protection are implemented for native clients; the browser UI remains cookie-authenticated. PostgreSQL and native apps are not implemented; real Claude/Gemini/Cursor/Devin model turns and deployment on three physical hosts have not been verified here. These are factual limitations, not release prerequisites. See [What works today](#what-works-today), [VERIFICATION.md](docs/VERIFICATION.md) and [Roadmap status](#roadmap-status).
 
-**v0.1.20 is the current release; v0.1.0 was the first official release.**
+**v0.1.21 is the current release; v0.1.0 was the first official release.**
 Releases are published through the manual release workflow as
 [GitHub releases](https://github.com/AlexanderWagnerDev/agent-nexus/releases)
-with signed archives and as multi-arch container images tagged `v0.1.20`,
-`0.1.20`, `latest` and `alpha`; the v0.1.0 through v0.1.19 releases remain
+with signed archives and as multi-arch container images tagged `v0.1.21`,
+`0.1.21`, `latest` and `alpha`; the v0.1.0 through v0.1.20 releases remain
 available under their own tags (`v0.1.7` was withdrawn after a Windows
 hidden-start regression). The `alpha` tag continues to move with `main` as the
 development channel. Official tags and releases still require explicit
@@ -79,7 +79,7 @@ More views: [split workspace](docs/screenshots/workspace-dark.png),
 | **Passkeys** | WebAuthn registration/login with username-first flow; password + optional TOTP remains as fallback |
 | **Devices** | Per-browser sessions with last-seen metadata, individual revocation, step-up-protected "sign out all other devices", revoked-device labels, and expired-session cleanup at hub start |
 | **Device pairing** | QR/link pairing from a signed-in device, single-use 2-minute token |
-| **Discovery** | Existing Claude Code (JSONL), Codex CLI (JSONL + zstd rollouts) and OpenCode (SQLite) sessions; best-effort Gemini CLI |
+| **Discovery** | Existing Claude Code (JSONL), Codex CLI (JSONL + zstd rollouts), OpenCode (SQLite), Command Code, Gemini, Cursor, Devin, Grok, Qwen Code, GitHub Copilot CLI and pi sessions; the last four are best effort |
 | **Home** | Workspace summary, open agent activity, projects, recent sessions and host status |
 | **Projects** | Sessions grouped by normalized working directory, with branch, agents and active counts; identical remotes are recognized across hosts and worktrees are counted |
 | **Favorites** | Per-user pinned sessions reflected in the sidebar and session/chat headers |
@@ -133,16 +133,20 @@ More views: [split workspace](docs/screenshots/workspace-dark.png),
 | Gemini CLI | ⚠️ best effort | ⚠️ best effort | ✅ `gemini --resume <id>` | ⚠️ ACP via `gemini --acp` (fake-tested, not real-tested) | ✅ | ❌ |
 | Cursor | ✅ transcripts (`~/.cursor/projects/*/agent-transcripts`) | ✅ | ✅ `cursor-agent --resume <id>` | ⚠️ ACP via `cursor-agent acp` (implemented, not real-tested) | ✅ | ❌ |
 | Devin CLI / Desktop | ✅ SQLite (`~/.local/share/devin/cli/sessions.db`, `%APPDATA%\devin\cli\sessions.db`) | ✅ | ✅ `devin --resume <id>` | ⚠️ ACP via `devin acp` (initialize verified, full run not real-tested) | ✅ | ❌ |
+| Grok CLI | ✅ ACP JSONL (`~/.grok/sessions/<cwd>/<id>/updates.jsonl`) | ✅ | ✅ `grok --resume <id>` | ❌ no documented ACP server mode | ✅ | ✅ `--resume <id> --fork-session` |
+| Qwen Code | ✅ JSONL (`$QWEN_HOME/projects/<cwd>/chats/<id>.jsonl`, legacy `tmp/`) | ✅ | ✅ `qwen --resume <id>` | ⚠️ ACP via `qwen --acp` (fixture-tested, not real-tested) | ✅ | ✅ `--resume <id> --fork-session` |
+| GitHub Copilot CLI | ⚠️ best effort (`~/.copilot/session-state/<id>/events.jsonl`) | ⚠️ best effort | ✅ `copilot --resume=<id>` | ⚠️ ACP via `copilot --acp` (fixture-tested, not real-tested) | ✅ | ❌ |
+| pi | ✅ JSONL (`~/.pi/agent/sessions/<cwd>/<file>.jsonl`) | ✅ | ✅ `pi --session <id>` | ❌ no documented ACP server mode | ✅ | ✅ `pi --fork <id>` |
 
 A tested version band is recorded in `internal/host/versions.go` for agents
 where one has been verified, and mirrored in
 [docs/AGENT-INTEGRATIONS.md](docs/AGENT-INTEGRATIONS.md). A detected version
 outside the band disables structured mode with a visible warning while terminal
 mode keeps working; `allow_untested_agent_versions` overrides this and is
-audited. Unknown versions and agents without a band (Cursor, Devin) are warned
+audited. Unknown versions and agents without a band (Cursor, Devin, Grok, Qwen, Copilot, pi) are warned
 about but not disabled.
 
-Claude Code discovery/transcript code is fixture-tested; the Claude CLI and adapter were **not installed** in the test environment, so the Claude ACP path is not proven against a real Claude session. Codex CLI 0.156.1, OpenCode 2.2.7 and Command Code 1.89.1 were exercised against real local stores on Windows 11; the Command Code adapter also has a committed JSONL fixture test. OpenCode 1.x is supported for terminal, discovery and transcript; structured mode requires the v2 API in 2.0+. OpenCode 2.0.0, 2.1.0 and 2.2.0 `serve` contracts were compared from their OpenAPI documents, and 2.0's required fork boundary is covered by a retry with `{"boundary":{"type":"through"}}`. Linux and macOS CI runs build and unit-test the code but no real agent session was run there. Gemini CLI is not installed in the test environment; its ACP path is the generic ACP driver with an explicit `nexusd acp --agent gemini --command "gemini --acp"` configuration and is not verified against a real Gemini version. Cursor discovery, transcript and search were exercised against a real local `~/.cursor/projects` store on Windows 11; the Cursor desktop store is discovered even when the CLI is not on `PATH`, but the `cursor-agent` binary was not installed, so terminal resume and ACP are documented but not real-tested. Devin CLI 3000.13.4 was inspected in a temporary directory: the SQLite schema and ACP `initialize` handshake were verified, but no authenticated session was available, so its transcript reader is fixture-tested and terminal/structured runs are not real-tested. A Devin Desktop session store is discovered without the CLI; the agent then stays out of the new-session picker. Agent formats change often — treat them as pinned-by-tests, not permanent contracts.
+Claude Code discovery/transcript code is fixture-tested; the Claude CLI and adapter were **not installed** in the test environment, so the Claude ACP path is not proven against a real Claude session. Codex CLI 0.156.1, OpenCode 2.2.7 and Command Code 1.89.1 were exercised against real local stores on Windows 11; the Command Code adapter also has a committed JSONL fixture test. OpenCode 1.x is supported for terminal, discovery and transcript; structured mode requires the v2 API in 2.0+. OpenCode 2.0.0, 2.1.0 and 2.2.0 `serve` contracts were compared from their OpenAPI documents, and 2.0's required fork boundary is covered by a retry with `{"boundary":{"type":"through"}}`. Linux and macOS CI runs build and unit-test the code but no real agent session was run there. Gemini CLI is not installed in the test environment; its ACP path is the generic ACP driver with an explicit `nexusd acp --agent gemini --command "gemini --acp"` configuration and is not verified against a real Gemini version. Cursor discovery, transcript and search were exercised against a real local `~/.cursor/projects` store on Windows 11; the Cursor desktop store is discovered even when the CLI is not on `PATH`, but the `cursor-agent` binary was not installed, so terminal resume and ACP are documented but not real-tested. Devin CLI 3000.13.4 was inspected in a temporary directory: the SQLite schema and ACP `initialize` handshake were verified, but no authenticated session was available, so its transcript reader is fixture-tested and terminal/structured runs are not real-tested. A Devin Desktop session store is discovered without the CLI; the agent then stays out of the new-session picker. Grok CLI 1.0.24, Qwen Code 0.23.2 and pi 1.7.0 were detected on Windows 11, but no sessions existed yet: their discovery and transcript readers are fixture-tested and terminal resume/fork are not real-tested. GitHub Copilot CLI was not installed; its path and flags come from the official reference and its tolerant event reader is fixture-tested. Agent formats change often — treat them as pinned-by-tests, not permanent contracts.
 
 ## Quick start
 
@@ -173,14 +177,14 @@ install the newest CI build as an explicit fallback; that path requires
 make build          # produces bin/nexus-hub, bin/nexusd and bin/nexus
 ```
 
-Official images are published for the v0.1.20 release:
+Official images are published for the v0.1.21 release:
 
 ```bash
 docker pull alexanderwagnerdev/agent-nexus:latest
 ```
 
-`latest` follows the newest stable release; `v0.1.20` and `0.1.20` pin this
-release; `v0.1.19`/`0.1.19` stays the previous stable release, and `v0.1.18`/`0.1.18`,
+`latest` follows the newest stable release; `v0.1.21` and `0.1.21` pin this
+release; `v0.1.20`/`0.1.20` stays the previous stable release, and `v0.1.19`/`0.1.19`,
 `v0.1.17`/`0.1.17`,
 `v0.1.16`/`0.1.16`,
 `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`,
@@ -229,7 +233,7 @@ docker compose up -d
 To build the image from this checkout instead of pulling it, add the development
 override: `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
 
-Caddy terminates TLS; the hub is not exposed directly. See [deploy/Caddyfile](deploy/Caddyfile). Multi-arch images are published as `alexanderwagnerdev/agent-nexus:latest`, with `v0.1.20`/`0.1.20` for the release and `alpha` for `main`; see [docs/OPERATIONS.md](docs/OPERATIONS.md) for Portainer and reverse-proxy setups.
+Caddy terminates TLS; the hub is not exposed directly. See [deploy/Caddyfile](deploy/Caddyfile). Multi-arch images are published as `alexanderwagnerdev/agent-nexus:latest`, with `v0.1.21`/`0.1.21` for the release and `alpha` for `main`; see [docs/OPERATIONS.md](docs/OPERATIONS.md) for Portainer and reverse-proxy setups.
 
 ## Host updates
 
@@ -287,7 +291,7 @@ Remote control of a coding agent is remote code execution. AgentNexus treats it 
 - Passwords use Argon2id; TOTP is available as a second factor; sessions are HttpOnly, SameSite=Strict (and Secure with TLS). Sensitive actions require a five-minute step-up confirmation.
 - Security-relevant actions go to a hash-chained hub audit log and a local JSONL host audit log.
 
-**Before exposing the hub to the internet**, put it behind a TLS reverse proxy, register a passkey, keep a strong password + TOTP fallback, and read [docs/SECURITY.md](docs/SECURITY.md). This v0.1.20 build has not received an external security audit. Hub-to-host commands are signed and native clients can opt into device-signed writes, but the browser UI remains cookie-authenticated, host-side device-identity verification is not implemented, and PostgreSQL is not implemented; do not treat this as a 1.0 security posture. `/metrics` is disabled unless `NEXUS_METRICS=true` and `NEXUS_METRICS_TOKEN` is set.
+**Before exposing the hub to the internet**, put it behind a TLS reverse proxy, register a passkey, keep a strong password + TOTP fallback, and read [docs/SECURITY.md](docs/SECURITY.md). This v0.1.21 build has not received an external security audit. Hub-to-host commands are signed and native clients can opt into device-signed writes, but the browser UI remains cookie-authenticated, host-side device-identity verification is not implemented, and PostgreSQL is not implemented; do not treat this as a 1.0 security posture. `/metrics` is disabled unless `NEXUS_METRICS=true` and `NEXUS_METRICS_TOKEN` is set.
 
 Please report vulnerabilities privately — see [SECURITY.md](SECURITY.md).
 
