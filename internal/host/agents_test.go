@@ -87,7 +87,7 @@ func TestFindAgentBinaryUsesCursorAlias(t *testing.T) {
 func TestFindAgentBinaryRejectsForeignAlias(t *testing.T) {
 	isolatePath(t)
 	dir := t.TempDir()
-	writeFakeAgent(t, dir, "agent", "grok 1.0.24 (68e414c)")
+	writeFakeAgent(t, dir, "agent", "grok 1.0.24")
 	spec := agentSpec{name: "cursor", binary: "cursor-agent", aliases: []string{"agent"}, rejectVersion: []string{"grok"}}
 	if path, ok := findAgentBinary(spec, []string{dir}); ok {
 		t.Fatalf("grok's agent binary was accepted as cursor: %q", path)

@@ -445,10 +445,6 @@ func cmdUnsafe(parts []string) (string, bool) {
 	return "", false
 }
 
-func versionOf(path string, timeout time.Duration) string {
-	return versionWith(path, []string{"--version"}, timeout)
-}
-
 func versionWith(path string, args []string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
