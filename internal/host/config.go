@@ -247,6 +247,18 @@ func (c Config) ACPCommand(agent string) string {
 			return `"` + path + `" acp`
 		}
 	}
+	if agent == "qwen" {
+		for _, name := range []string{"qwen", "qwen-code"} {
+			if path, err := exec.LookPath(name); err == nil {
+				return `"` + path + `" --acp`
+			}
+		}
+	}
+	if agent == "copilot" {
+		if path, err := exec.LookPath("copilot"); err == nil {
+			return `"` + path + `" --acp`
+		}
+	}
 	return ""
 }
 

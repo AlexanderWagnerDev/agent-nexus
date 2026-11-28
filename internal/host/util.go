@@ -132,6 +132,58 @@ func searchSnippet(text, query string) string {
 	return strings.TrimSpace(strings.ReplaceAll(text[start:end], "\n", " "))
 }
 
+// eachJSONLine streams a JSONL file with the large-line buffer the agent
+// stores need. A malformed or oversized line is skipped by the caller.
+func eachJSONLine(path string, fn func(line []byte) error) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 16<<20)
+	for sc.Scan() {
+		if err := fn(sc.Bytes()); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
+}
+
+// flattenContent flattens the common content shapes (plain string, text block,
+// parts array, nested message) that agent JSONL stores use.
+func flattenContent(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case []any:
+		var parts []string
+		for _, item := range x {
+			if text := flattenContent(item); text != "" {
+				parts = append(parts, text)
+			}
+		}
+		return strings.Join(parts, "\n")
+	case map[string]any:
+		for _, key := range []string{"text", "thinking", "content", "message"} {
+			if text := flattenContent(x[key]); text != "" {
+				return text
+			}
+		}
+	}
+	return ""
+}
+
+// stringFromMap returns the first non-empty string value for the given keys.
+func stringFromMap(m map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := m[key].(string); ok && strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func sessionIDFromFilename(path string) string {
 	name := filepath.Base(path)
 	name = strings.TrimSuffix(name, ".zst")

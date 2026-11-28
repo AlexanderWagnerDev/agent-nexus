@@ -1,10 +1,13 @@
 package host
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/AlexanderWagnerDev/agent-nexus/internal/protocol"
 )
 
 // An agent installed after the daemon started is not on the process PATH yet.
@@ -78,5 +81,121 @@ func TestFindAgentBinaryUsesCursorAlias(t *testing.T) {
 	}
 	if _, ok := findAgentBinary(agentSpec{name: "cursor", binary: "cursor-agent", aliases: []string{"agent"}}, []string{dir}); !ok {
 		t.Fatal("cursor was not found through its agent alias")
+	}
+}
+
+func TestFindAgentBinaryRejectsForeignAlias(t *testing.T) {
+	isolatePath(t)
+	dir := t.TempDir()
+	writeFakeAgent(t, dir, "agent", "grok 1.0.24 (68e414c)")
+	spec := agentSpec{name: "cursor", binary: "cursor-agent", aliases: []string{"agent"}, rejectVersion: []string{"grok"}}
+	if path, ok := findAgentBinary(spec, []string{dir}); ok {
+		t.Fatalf("grok's agent binary was accepted as cursor: %q", path)
+	}
+
+	dir = t.TempDir()
+	writeFakeAgent(t, dir, "agent", "cursor 2025.10.01")
+	if path, ok := findAgentBinary(spec, []string{dir}); !ok {
+		t.Fatalf("cursor's agent alias in %q was not found", dir)
+	} else if path == "" {
+		t.Fatal("empty cursor path")
+	}
+}
+
+func TestFindAgentBinaryRequiresCopilotIdentity(t *testing.T) {
+	isolatePath(t)
+	spec := agentSpec{name: "copilot", binary: "copilot", requireVersion: []string{"copilot"}, rejectVersion: []string{"was not found"}, versionArgs: []string{"version"}}
+	dir := t.TempDir()
+	writeFakeAgent(t, dir, "copilot", "GitHub Copilot CLI 0.0.369")
+	if path, ok := findAgentBinary(spec, []string{dir}); !ok || path == "" {
+		t.Fatalf("copilot CLI was not found in %q", dir)
+	}
+
+	// The VS Code shim is also called `copilot` and prints "was not found".
+	dir = t.TempDir()
+	writeFakeAgent(t, dir, "copilot", "GitHub Copilot CLI was not found. Run copilot in a terminal to install it.")
+	if path, ok := findAgentBinary(spec, []string{dir}); ok {
+		t.Fatalf("the VS Code shim was accepted as Copilot CLI: %q", path)
+	}
+}
+
+func TestAgentSearchDirsIncludesPackageManagerDirs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dirs := agentSearchDirs()
+	for _, want := range []string{
+		filepath.Join(home, ".local", "share", "pnpm"),
+		filepath.Join(home, ".local", "share", "mise", "shims"),
+	} {
+		if !sliceContains(dirs, want) {
+			t.Fatalf("install directory %q missing from the search path", want)
+		}
+	}
+}
+
+// isolatePath keeps LookPath from finding a real agent installed on the test
+// machine; version checks run through COMSPEC on Windows.
+func isolatePath(t *testing.T) {
+	t.Helper()
+	path := t.TempDir()
+	if runtime.GOOS == "windows" {
+		path = filepath.Join(os.Getenv("SystemRoot"), "System32") + string(os.PathListSeparator) + path
+	}
+	t.Setenv("PATH", path)
+}
+
+func writeFakeAgent(t *testing.T, dir, name, output string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(dir, name+".cmd"), []byte("@echo "+output+"\r\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho "+output+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type stubAdapter struct {
+	name      string
+	path      string
+	supported bool
+}
+
+func (s stubAdapter) Name() string { return s.name }
+func (s stubAdapter) Detect(context.Context) (protocol.AgentInfo, error) {
+	return protocol.AgentInfo{Name: s.name, Path: s.path, Supported: s.supported}, nil
+}
+func (stubAdapter) ListSessions(context.Context) ([]protocol.Session, error) { return nil, nil }
+func (stubAdapter) Transcript(context.Context, string, int, int) (protocol.Transcript, error) {
+	return protocol.Transcript{}, nil
+}
+func (stubAdapter) Search(context.Context, string, int) ([]protocol.SearchHit, error) {
+	return nil, nil
+}
+func (stubAdapter) BuildCommand(Action) (Command, error) { return Command{}, nil }
+
+func TestMergeAdaptersUpgradesStoreOnlyAgent(t *testing.T) {
+	storeOnly := func(a Adapter) bool {
+		info, err := a.Detect(context.Background())
+		return err == nil && info.Path == ""
+	}
+	current := []Adapter{
+		stubAdapter{name: "cursor"},
+		stubAdapter{name: "codex", path: "/bin/codex", supported: true},
+	}
+	found := []Adapter{
+		stubAdapter{name: "cursor", path: "/bin/cursor-agent", supported: true},
+		stubAdapter{name: "codex", path: "/bin/codex", supported: true},
+	}
+	merged := mergeAdapters(current, found, storeOnly)
+	if len(merged) != 2 {
+		t.Fatalf("merged adapters = %d, want 2", len(merged))
+	}
+	info, _ := merged[0].Detect(context.Background())
+	if info.Path != "/bin/cursor-agent" || !info.Supported {
+		t.Fatalf("store-only cursor was not upgraded: %+v", info)
 	}
 }

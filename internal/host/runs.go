@@ -446,13 +446,17 @@ func cmdUnsafe(parts []string) (string, bool) {
 }
 
 func versionOf(path string, timeout time.Duration) string {
+	return versionWith(path, []string{"--version"}, timeout)
+}
+
+func versionWith(path string, args []string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	name, args, err := commandFor(path, []string{"--version"})
+	name, argv, err := commandFor(path, args)
 	if err != nil {
 		return "unknown"
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, name, argv...)
 	out, err := cmd.CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return "unknown"

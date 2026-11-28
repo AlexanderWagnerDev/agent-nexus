@@ -329,6 +329,14 @@ func (d *Daemon) agentBinary(a Adapter) string {
 		return v.bin
 	case *DevinAdapter:
 		return v.bin
+	case *GrokAdapter:
+		return v.bin
+	case *QwenAdapter:
+		return v.bin
+	case *CopilotAdapter:
+		return v.bin
+	case *PiAdapter:
+		return v.bin
 	}
 	return ""
 }
@@ -347,6 +355,12 @@ func (d *Daemon) acpCommand(agent string) string {
 		if a := d.adapter(agent); a != nil {
 			if bin := d.agentBinary(a); bin != "" {
 				return `"` + bin + `" acp`
+			}
+		}
+	case "qwen", "copilot":
+		if a := d.adapter(agent); a != nil {
+			if bin := d.agentBinary(a); bin != "" {
+				return `"` + bin + `" --acp`
 			}
 		}
 	}

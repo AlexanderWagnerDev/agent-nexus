@@ -152,6 +152,9 @@ code, pre, .mono { font-family: var(--font-mono); }
 .agent-glyph[data-agent="commandcode"] { --glyph: #d5d5d5; }
 .agent-glyph[data-agent="gemini"] { --glyph: #5fb5b5; }
 .agent-glyph[data-agent="copilot"] { --glyph: #9aa3af; }
+.agent-glyph[data-agent="grok"] { --glyph: #d6d6d6; }
+.agent-glyph[data-agent="qwen"] { --glyph: #7f8cff; }
+.agent-glyph[data-agent="pi"] { --glyph: #d8b26a; }
 .agent-glyph[data-agent="goose"] { --glyph: #b08de0; }
 .agent-glyph[data-agent="devin"] { --glyph: #c9c2b6; }
 .agent-glyph[data-agent="cursor"] { --glyph: #b7bfcc; }

@@ -684,30 +684,68 @@ func (d *Daemon) inventoryLoop(ctx context.Context) {
 
 // refreshAdapters adds agents that were installed or became visible after the
 // daemon started. It only adds, so running adapters and their caches stay
-// stable. A restart is still required if an existing agent's CLI appears after
-// its store was discovered first.
+// stable. A store-only adapter is replaced once its CLI appears on disk.
 func (d *Daemon) refreshAdapters() {
 	if d.fixedAdapters {
 		return
 	}
 	current := d.adapterList()
-	have := make(map[string]bool, len(current))
-	for _, a := range current {
-		have[a.Name()] = true
+	storeOnly := func(a Adapter) bool {
+		info, err := a.Detect(context.Background())
+		return err == nil && info.Path == ""
 	}
-	merged := current
-	for _, a := range DetectAdapters(discardLogger()) {
-		if have[a.Name()] {
+	merged := mergeAdapters(current, DetectAdapters(discardLogger()), storeOnly)
+	if sameAdapters(current, merged) {
+		return
+	}
+	before := make(map[string]Adapter, len(current))
+	for _, a := range current {
+		before[a.Name()] = a
+	}
+	for _, a := range merged {
+		if old, ok := before[a.Name()]; !ok {
+			d.log.Info("agent detected after start", "agent", a.Name())
+		} else if old != a {
+			d.log.Info("agent CLI appeared after start", "agent", a.Name())
+		}
+	}
+	d.adapters.Store(&merged)
+	d.adapterGen.Add(1)
+}
+
+// mergeAdapters keeps existing adapters and appends new ones. A store-only
+// adapter is replaced once its CLI is installed, so the agent becomes runnable
+// without a daemon restart.
+func mergeAdapters(current, found []Adapter, storeOnly func(Adapter) bool) []Adapter {
+	merged := append([]Adapter(nil), current...)
+	index := make(map[string]int, len(merged))
+	for i, a := range merged {
+		index[a.Name()] = i
+	}
+	for _, a := range found {
+		i, ok := index[a.Name()]
+		if !ok {
+			index[a.Name()] = len(merged)
+			merged = append(merged, a)
 			continue
 		}
-		have[a.Name()] = true
-		merged = append(merged, a)
-		d.log.Info("agent detected after start", "agent", a.Name())
+		if storeOnly(merged[i]) && !storeOnly(a) {
+			merged[i] = a
+		}
 	}
-	if len(merged) != len(current) {
-		d.adapters.Store(&merged)
-		d.adapterGen.Add(1)
+	return merged
+}
+
+func sameAdapters(a, b []Adapter) bool {
+	if len(a) != len(b) {
+		return false
 	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // sessionCwd returns the last discovered working directory for a native

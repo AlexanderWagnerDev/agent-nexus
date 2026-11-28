@@ -407,12 +407,42 @@ Generic adapter behavior:
 - Structured: `devin acp`. The ACP `initialize` handshake (including `loadSession` and `session/list` capabilities) was verified against Devin CLI 3000.13.4.
 - Implementation status: the schema and ACP handshake were verified against the official binary, and the transcript reader is fixture-tested. A Devin Desktop session store is discovered without the CLI, but the agent then stays out of the new-session picker. No authenticated Devin session was available in the test environment, so terminal resume and structured runs are not real-tested.
 
+### 8.3 Grok CLI
+
+- Storage: `$GROK_HOME/sessions/<encoded-cwd>/<session-id>/` (default `~/.grok/sessions/`). `summary.json` is the index (title, timestamps, message counts, model, parent session); `updates.jsonl` is the authoritative ACP session-update stream. Groups with paths longer than 255 bytes store the real path in `.cwd`.
+- The reader accepts both a bare ACP update (`{"sessionUpdate":...}`) and a saved JSON-RPC `session/update` notification, merges consecutive text chunks into one turn, and turns `agent_thought_chunk` into reasoning. Tool calls are kept as tool cards.
+- Resume/new/fork: `grok --resume <id>`, `grok`, `grok --resume <id> --fork-session`.
+- Structured: no ACP server mode is documented for the CLI; terminal mode only.
+- Implementation status: the layout comes from the official bundled user guide (`~/.grok/docs/user-guide/17-sessions.md`) and is fixture-tested. No authenticated Grok session existed in the test environment, so discovery, transcript and resume are not real-tested.
+
+### 8.4 Qwen Code
+
+- Storage: `$QWEN_HOME` (default `~/.qwen`) under `projects/<sanitized-cwd>/chats/<session-id>.jsonl`; builds before the project-directory change used `tmp/<project-hash>/chats/` and both roots are scanned. Each record has `uuid`/`parentUuid`, `sessionId`, `timestamp`, `cwd`, `type` (`user`, `assistant`, `system`, `tool_result`) and a Gemini-style `message: {role, parts}`. The last `system`/`custom_title` record supplies the title.
+- Resume/new/fork: `qwen --resume <id>`, `qwen`, `qwen --resume <id> --fork-session`.
+- Structured: `qwen --acp` through the generic ACP driver, auto-detected from the CLI path found at startup.
+- Implementation status: record shapes were read from the installed Qwen Code bundle and are fixture-tested. The store was empty on the test machine, so no real session was parsed.
+
+### 8.5 GitHub Copilot CLI
+
+- Storage: `$COPILOT_HOME/session-state/<session-id>/events.jsonl` (default `~/.copilot/`). The event schema is not published; the adapter keeps a tolerant reader that understands `session.start`/`session.resume`, `user.message`, `assistant.message`, `assistant.reasoning` and ignores `*.delta` events. Files only become readable once the CLI has written a session.
+- Detection: the VS Code installation also ships a binary named `copilot`. The CLI is only accepted when `copilot version` prints a Copilot version line, so the shim is ignored.
+- Resume/new: `copilot --resume=<id>`, `copilot`. No documented terminal fork command.
+- Structured: `copilot --acp` through the generic ACP driver.
+- Implementation status: path and flags come from the official CLI configuration and programmatic reference; the tolerant event reader is fixture-tested. Copilot CLI was not installed on the test machine.
+
+### 8.6 pi
+
+- Storage: `$PI_CODING_AGENT_SESSION_DIR` or `~/.pi/agent/sessions/--<encoded-cwd>--/<timestamp>_<session-id>.jsonl`. The first line is a `session` header (`id`, `cwd`, version); entries are tree-linked `message`, `session_info`, `model_change`, `usage` and compaction records. Message content blocks are `text`, `thinking` and `toolCall`.
+- Resume/new/fork: `pi --session <id>`, `pi`, `pi --fork <id>`.
+- Structured: no ACP server mode is documented; terminal mode only.
+- Implementation status: the format is documented by the installed package (`docs/session-format.md`) and is fixture-tested. No pi session existed on the test machine.
+
 ## 9. Support tiers
 
 | Tier | Agents | Guarantees |
 | --- | --- | --- |
 | **Tier 1** | Claude Code, Codex CLI, OpenCode | Discovery, transcript, terminal resume/new/fork, structured mode, approvals, live state; contract tests on every PR and nightly; supported version ranges published. |
-| **Tier 2** | Gemini CLI, Cursor, Devin CLI/Desktop, selected ACP agents (decided in Q-04) | Discovery where the agent allows it, terminal resume, ACP structured mode; adapter unit/fixture tests, nightly contract tests where available. |
+| **Tier 2** | Gemini CLI, Cursor, Devin CLI/Desktop, Grok CLI, Qwen Code, GitHub Copilot CLI, pi, selected ACP agents (decided in Q-04) | Discovery where the agent allows it, terminal resume, ACP structured mode where the CLI exposes it; adapter unit/fixture tests, nightly contract tests where available. |
 | **Tier 3** | Any ACP agent or custom command | Best effort, capability-driven, no contract tests by the project. |
 
 ## 10. Concurrency and "active elsewhere" detection
