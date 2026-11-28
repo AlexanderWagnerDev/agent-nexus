@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-11-28
+
 ### Fixed
 
 - The host no longer flashes console windows while it polls agent versions.
