@@ -446,6 +446,49 @@ func cmdUnsafe(parts []string) (string, bool) {
 }
 
 func versionWith(path string, args []string, timeout time.Duration) string {
+	key := path + "\x00" + strings.Join(args, "\x00")
+	var modTime time.Time
+	var size int64
+	if st, err := os.Stat(path); err == nil {
+		modTime, size = st.ModTime(), st.Size()
+		agentVersionCache.Lock()
+		entry, ok := agentVersionCache.entries[key]
+		agentVersionCache.Unlock()
+		if ok && entry.modTime.Equal(modTime) && entry.size == size {
+			return entry.version
+		}
+	}
+	version := runVersion(path, args, timeout)
+	// A timeout or a broken shim must be retried, not pinned in the cache.
+	if modTime.IsZero() || version == "unknown" {
+		return version
+	}
+	agentVersionCache.Lock()
+	if len(agentVersionCache.entries) >= versionCacheLimit {
+		agentVersionCache.entries = make(map[string]versionCacheEntry)
+	}
+	agentVersionCache.entries[key] = versionCacheEntry{modTime: modTime, size: size, version: version}
+	agentVersionCache.Unlock()
+	return version
+}
+
+// versionWith is called from the inventory refresh every few seconds. Caching
+// by binary path and fingerprint keeps the daemon from spawning a version
+// command (and a console window) for every unchanged agent.
+var agentVersionCache = struct {
+	sync.Mutex
+	entries map[string]versionCacheEntry
+}{entries: make(map[string]versionCacheEntry)}
+
+const versionCacheLimit = 256
+
+type versionCacheEntry struct {
+	modTime time.Time
+	size    int64
+	version string
+}
+
+func runVersion(path string, args []string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	name, argv, err := commandFor(path, args)
@@ -453,6 +496,7 @@ func versionWith(path string, args []string, timeout time.Duration) string {
 		return "unknown"
 	}
 	cmd := exec.CommandContext(ctx, name, argv...)
+	hideProcessWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return "unknown"

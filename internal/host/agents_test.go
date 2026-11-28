@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/AlexanderWagnerDev/agent-nexus/internal/protocol"
 )
@@ -117,6 +119,58 @@ func TestFindAgentBinaryRequiresCopilotIdentity(t *testing.T) {
 	if path, ok := findAgentBinary(spec, []string{dir}); ok {
 		t.Fatalf("the VS Code shim was accepted as Copilot CLI: %q", path)
 	}
+}
+
+func TestVersionWithCachesUntilBinaryChanges(t *testing.T) {
+	dir := t.TempDir()
+	counter := filepath.Join(t.TempDir(), "runs.txt")
+	t.Setenv("COUNTER", counter)
+	path := writeVersionAgent(t, dir, "v1")
+
+	if got := versionWith(path, []string{"--version"}, 5*time.Second); got != "v1" {
+		t.Fatalf("version = %q, want v1", got)
+	}
+	if got := versionWith(path, []string{"--version"}, 5*time.Second); got != "v1" {
+		t.Fatalf("cached version = %q, want v1", got)
+	}
+	if runs := countRuns(t, counter); runs != 1 {
+		t.Fatalf("unchanged binary ran %d times, want 1", runs)
+	}
+
+	path = writeVersionAgent(t, dir, "v2-long")
+	if got := versionWith(path, []string{"--version"}, 5*time.Second); got != "v2-long" {
+		t.Fatalf("updated version = %q, want v2-long", got)
+	}
+	if runs := countRuns(t, counter); runs != 2 {
+		t.Fatalf("changed binary ran %d times, want 2", runs)
+	}
+}
+
+func writeVersionAgent(t *testing.T, dir, version string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		path := filepath.Join(dir, "agent.cmd")
+		body := "@echo x>>\"%COUNTER%\"\r\n@echo " + version + "\r\n"
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	path := filepath.Join(dir, "agent")
+	body := "#!/bin/sh\nprintf 'x\\n' >> \"$COUNTER\"\necho " + version + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func countRuns(t *testing.T, path string) int {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	return strings.Count(string(data), "x")
 }
 
 func TestAgentSearchDirsIncludesPackageManagerDirs(t *testing.T) {

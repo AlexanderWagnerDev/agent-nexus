@@ -442,7 +442,9 @@ func VerifyStagedBinaryNamed(ctx context.Context, path, name, expected string) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "version").CombinedOutput()
+	cmd := exec.CommandContext(ctx, path, "version")
+	hideProcessWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("staged binary failed its version check: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -573,6 +575,7 @@ func verifyCosign(ctx context.Context, checksums, signatureURL string, required 
 		"--certificate-identity-regexp", identity,
 		"--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
 		checksums)
+	hideProcessWindow(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("cosign verification failed: %v: %s", err, strings.TrimSpace(string(out)))
 	}

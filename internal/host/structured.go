@@ -155,6 +155,7 @@ func (d *Daemon) startStructuredRun(parent context.Context, spec protocol.RunSpe
 	password := serverPassword()
 	runCtx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(runCtx, path, args...)
+	hideProcessWindow(cmd)
 	cmd.Dir = cwd
 	// Set the password ourselves: OpenCode 2.x only prints a generated
 	// password when the variable is absent, so waiting for the line would hang

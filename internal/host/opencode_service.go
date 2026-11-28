@@ -30,7 +30,9 @@ func openCodeStateDir(bin string) string {
 	if err != nil {
 		return ""
 	}
-	out, err := exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	hideProcessWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

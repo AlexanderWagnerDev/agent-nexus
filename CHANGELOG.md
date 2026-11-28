@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The host no longer flashes console windows while it polls agent versions.
+  Version output is cached by the binary's path, mtime and size, so unchanged
+  CLIs are not executed on every inventory refresh, and the remaining helper
+  processes run with a hidden window. OpenCode's `debug paths`, staged update
+  checks, cosign verification and structured agent launches are hidden too.
+
 ## [0.1.21] - 2026-11-28
 
 ### Added

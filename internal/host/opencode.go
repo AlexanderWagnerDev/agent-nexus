@@ -38,7 +38,9 @@ func openCodeDBPath(bin string) string {
 		home, _ := os.UserHomeDir()
 		return filepath.Join(home, ".local", "share", "opencode", "opencode.db")
 	}
-	out, err := exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	hideProcessWindow(cmd)
+	out, err := cmd.Output()
 	if err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			fields := strings.Fields(line)
