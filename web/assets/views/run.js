@@ -128,6 +128,13 @@ export async function pageRun(id) {
         note.textContent = msg.error || t('run failed');
         term.write(`\r\n\x1b[31m[${msg.error || t('run failed')}]\x1b[0m\r\n`);
         break;
+      case 'run.event':
+        if (msg.event?.type === 'run.error') {
+          const message = msg.event.error || t('input rejected');
+          note.textContent = message;
+          term.write(`\r\n\x1b[33m[${message}]\x1b[0m\r\n`);
+        }
+        break;
       case 'run.lease':
         note.textContent = t('Lease transferred to {device}', { device: msg.message || t('another device') });
         break;
