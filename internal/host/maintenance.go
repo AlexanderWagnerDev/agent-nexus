@@ -3,6 +3,7 @@ package host
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -55,9 +56,45 @@ func maintenanceLive(lock maintenanceLock) bool {
 	return lock.PID > 0 && time.Since(lock.CreatedAt) <= maintenanceMaxAge && processAlive(lock.PID)
 }
 
+// acquireMaintenanceClaim serializes gate publication and removal across
+// installer processes. The critical section is tiny; a claim older than 30s is
+// assumed to belong to a crashed process.
+func acquireMaintenanceClaim() (func(), error) {
+	path, err := maintenancePath()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	claim := path + ".claim"
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := os.Mkdir(claim, 0o700); err == nil {
+			return func() { _ = os.Remove(claim) }, nil
+		} else if !os.IsExist(err) {
+			return nil, err
+		}
+		if st, err := os.Stat(claim); err == nil && time.Since(st.ModTime()) > 30*time.Second {
+			_ = os.Remove(claim)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, errMaintenanceBusy
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // SetMaintenance creates the install gate. pid must be a living process that
 // lasts for the whole install, normally the installer itself.
 func SetMaintenance(pid int) error {
+	release, err := acquireMaintenanceClaim()
+	if err != nil {
+		return err
+	}
+	defer release()
+
 	if existing, ok := readMaintenanceLock(); ok && existing.PID != pid && maintenanceLive(existing) {
 		return errMaintenanceBusy
 	}
@@ -65,14 +102,11 @@ func SetMaintenance(pid int) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	data, err := json.Marshal(maintenanceLock{PID: pid, CreatedAt: time.Now().UTC()})
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
+	tmp := fmt.Sprintf("%s.%d.tmp", path, pid)
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
@@ -82,6 +116,12 @@ func SetMaintenance(pid int) error {
 // ClearMaintenance removes the gate only when pid owns it, unless force is set.
 // Another installer's live gate is left in place.
 func ClearMaintenance(pid int, force bool) error {
+	release, err := acquireMaintenanceClaim()
+	if err != nil {
+		return err
+	}
+	defer release()
+
 	existing, ok := readMaintenanceLock()
 	if !ok {
 		return nil
