@@ -45,7 +45,9 @@ services:
       NEXUS_METRICS: "${NEXUS_METRICS:-false}"
       NEXUS_METRICS_TOKEN: "${NEXUS_METRICS_TOKEN:-}"
       NEXUS_SETUP_TOKEN: "${NEXUS_SETUP_TOKEN:-}"
-      NEXUS_TRUSTED_PROXIES: "${NEXUS_TRUSTED_PROXIES:-172.16.0.0/12}"
+      # Set this to the proxy container's IP or network. Empty ignores
+      # X-Forwarded-For, so all clients share the proxy's rate-limit bucket.
+      NEXUS_TRUSTED_PROXIES: "${NEXUS_TRUSTED_PROXIES:-}"
       TZ: "${TZ:-UTC}"
     volumes:
       - nexus-data:/data

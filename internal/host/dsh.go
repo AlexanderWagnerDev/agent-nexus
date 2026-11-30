@@ -338,23 +338,43 @@ func dshText(blocks []dshBlock) string {
 	return strings.Join(texts, "\n")
 }
 
+// dshCacheStamp includes the projection cache and the workspace index because
+// either can change the title or cwd without touching the session journal.
+func (a *DSHAdapter) dshCacheStamp(path string) (time.Time, int64) {
+	nativeID := filepath.Base(filepath.Dir(path))
+	var mod time.Time
+	var size int64
+	for _, p := range []string{
+		path,
+		filepath.Join(a.storages, "session_projcache", "sessions", nativeID+".json"),
+		filepath.Join(a.storages, "workspace.json"),
+	} {
+		st, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if st.ModTime().After(mod) {
+			mod = st.ModTime()
+		}
+		size += st.Size()
+	}
+	return mod, size
+}
+
 func (a *DSHAdapter) ListSessions(ctx context.Context) ([]protocol.Session, error) {
 	var out []protocol.Session
 	for _, path := range a.files() {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		st, err := os.Stat(path)
-		if err != nil {
-			continue
-		}
-		if cached, ok := a.cache.get(path, st.ModTime(), st.Size()); ok {
+		mod, size := a.dshCacheStamp(path)
+		if cached, ok := a.cache.get(path, mod, size); ok {
 			out = append(out, cached)
 			continue
 		}
 		s, _, err := a.read(path)
 		if err == nil {
-			a.cache.put(path, st.ModTime(), st.Size(), s)
+			a.cache.put(path, mod, size, s)
 			out = append(out, s)
 		}
 	}

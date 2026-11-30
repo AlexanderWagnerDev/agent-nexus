@@ -47,12 +47,13 @@ type Run struct {
 	writeMu    sync.Mutex
 	buffer     *outputBuffer
 
-	writerOnce sync.Once
-	writerStop sync.Once
-	writeCh    chan []byte
-	stopWrite  chan struct{}
-	queued     atomic.Int64
-	writerDead atomic.Bool
+	writerOnce  sync.Once
+	writerStop  sync.Once
+	writeCh     chan []byte
+	stopWrite   chan struct{}
+	queued      atomic.Int64
+	writerDead  atomic.Bool
+	inputClosed atomic.Bool
 
 	// Reader progress lets the exit supervisor close the pty only after the
 	// available output was consumed. The quiet clock starts when the reader
@@ -127,7 +128,7 @@ func (b *outputBuffer) snapshot() []bufferedChunk {
 }
 
 func (r *Run) Write(data []byte) (int, error) {
-	if r.stopped.Load() || r.writerDead.Load() {
+	if r.stopped.Load() || r.inputClosed.Load() || r.writerDead.Load() {
 		return 0, errors.New("run is stopped")
 	}
 	r.writerOnce.Do(r.startWriter)
@@ -234,7 +235,8 @@ func (r *Run) Stop() {
 
 func (r *Run) terminate() {
 	r.closeOnce.Do(func() {
-		r.stopped.Store(true)
+		// Cleanup is not a user stop; keep stopped for the exit reason.
+		r.inputClosed.Store(true)
 		r.stopWriter()
 		if r.guard != nil {
 			r.guard.Terminate()
@@ -395,8 +397,8 @@ func (d *Daemon) startRun(ctx context.Context, spec protocol.RunSpec) {
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
-	if !d.afterReserve() {
-		fail(errRunMaintenance.Error())
+	if err := d.afterReserve(); err != nil {
+		fail(err.Error())
 		return
 	}
 

@@ -51,20 +51,27 @@ func TestSetupWithoutTokenIsLoopbackOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	do := func(remote string) *httptest.ResponseRecorder {
+	do := func(remote, forwarded string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/setup", bytes.NewReader(body))
 		req.RemoteAddr = remote
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Nexus-Request", "1")
+		if forwarded != "" {
+			req.Header.Set("X-Forwarded-For", forwarded)
+		}
 		rec := httptest.NewRecorder()
 		hub.server.Handler().ServeHTTP(rec, req)
 		return rec
 	}
 
-	if rec := do("203.0.113.7:4242"); rec.Code != http.StatusForbidden {
+	if rec := do("203.0.113.7:4242", ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("public setup without a token = %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("127.0.0.1:4242"); rec.Code != http.StatusCreated {
+	// A loopback proxy relaying a remote client is not a local operator.
+	if rec := do("127.0.0.1:4242", "203.0.113.9"); rec.Code != http.StatusForbidden {
+		t.Fatalf("proxied setup without a token = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := do("127.0.0.1:4242", ""); rec.Code != http.StatusCreated {
 		t.Fatalf("loopback setup without a token = %d: %s", rec.Code, rec.Body.String())
 	}
 }

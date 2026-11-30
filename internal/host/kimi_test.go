@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func kimiFixture(t *testing.T) *KimiAdapter {
@@ -48,6 +49,10 @@ func TestKimiSessionsTranscriptAndSearch(t *testing.T) {
 	}
 	if s.MessageCount != 2 {
 		t.Fatalf("message count: %+v", s)
+	}
+	wantUpdated, _ := time.Parse(time.RFC3339, "2026-01-02T03:05:00Z")
+	if !s.UpdatedAt.Equal(wantUpdated) {
+		t.Fatalf("state timestamp was overwritten by the journal: %s", s.UpdatedAt)
 	}
 	tr, err := a.Transcript(context.Background(), "kimi-1", 0, 10)
 	if err != nil {
@@ -98,6 +103,58 @@ func TestKimiFoldsLoopEventsWithoutAssembledAssistant(t *testing.T) {
 	}
 	if tr.Messages[1].Text != "hello" || tr.Messages[2].Kind != "reasoning" {
 		t.Fatalf("loop content: %+v", tr.Messages)
+	}
+}
+
+func TestKimiLoopFallbackPreservesOrder(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wd_demo_abc", "kimi-3", "agents", "main")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := []string{
+		`{"type":"metadata","protocol_version":"1.1","created_at":1767323040000}`,
+		`{"type":"context.append_message","message":{"role":"user","origin":{"kind":"user"},"content":[{"type":"text","text":"first"}],"toolCalls":[]},"time":1767323040200}`,
+		`{"type":"context.append_loop_event","event":{"type":"content.part","part":{"type":"text","text":"answer one"}},"time":1767323040300}`,
+		`{"type":"context.append_message","message":{"role":"user","origin":{"kind":"user"},"content":[{"type":"text","text":"second"}],"toolCalls":[]},"time":1767323040400}`,
+		`{"type":"context.append_loop_event","event":{"type":"content.part","part":{"type":"text","text":"answer two"}},"time":1767323040500}`,
+	}
+	if err := os.WriteFile(filepath.Join(dir, "wire.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &KimiAdapter{root: root}
+	tr, err := a.Transcript(context.Background(), "kimi-3", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"first", "answer one", "second", "answer two"}
+	if len(tr.Messages) != len(want) {
+		t.Fatalf("loop order: %+v", tr.Messages)
+	}
+	for i, text := range want {
+		if tr.Messages[i].Text != text {
+			t.Fatalf("message %d = %q, want %q (%+v)", i, tr.Messages[i].Text, text, tr.Messages)
+		}
+	}
+}
+
+func TestKimiTitleCacheTracksStateFile(t *testing.T) {
+	a := kimiFixture(t)
+	sessions, err := a.ListSessions(context.Background())
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions: %+v %v", sessions, err)
+	}
+	statePath := filepath.Join(a.root, "wd_demo_abc", "kimi-1", "state.json")
+	state := `{"createdAt":"2026-01-02T03:04:00Z","updatedAt":"2026-01-02T03:05:00Z","title":"Upload retries fixed"}`
+	if err := os.WriteFile(statePath, []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err = a.ListSessions(context.Background())
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions after state change: %+v %v", sessions, err)
+	}
+	if sessions[0].Title != "Upload retries fixed" {
+		t.Fatalf("state title was cached: %+v", sessions[0])
 	}
 }
 

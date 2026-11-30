@@ -335,8 +335,22 @@ try {
   }
   Write-Host "Checksum and executable verified."
 
-  & $newExe maintenance on --pid $PID | Out-Null
-  if ($LASTEXITCODE -ne 0) { Fail "cannot create the install gate; refusing to replace the daemon" }
+  $gateOwned = $false
+  $previousErrorAction = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $gateOutput = & $newExe maintenance on --pid $PID 2>&1
+    $gateExit = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorAction
+  }
+  if ($gateExit -eq 0) {
+    $gateOwned = $true
+  } elseif (($gateOutput | Out-String) -match 'unknown command') {
+    Write-Warning "The selected release predates the install gate; active-run protection is limited."
+  } else {
+    Fail "cannot create the install gate: $gateOutput"
+  }
   $activeRuns = 0
   # Windows PowerShell 5.1 turns the daemon's "not paired yet" stderr into a
   # terminating error under ErrorActionPreference=Stop. A fresh install has no
@@ -374,7 +388,7 @@ try {
   try {
     Copy-Item $newExe $dest -Force
     Copy-Item $newCli $cli -Force
-    & $dest maintenance off | Out-Null
+    if ($gateOwned) { & $dest maintenance off --pid $PID | Out-Null; $gateOwned = $false }
     Write-Host "Installed $dest and $cli"
     try { Add-UserPath $dir } catch { Write-Warning "Could not update the user PATH: $($_.Exception.Message)" }
   } catch {
@@ -430,6 +444,8 @@ try {
     Write-Host "      or require signatures with: nexusd update --configure --require-signature"
   }
 } finally {
-  if ($newExe -and (Test-Path $newExe)) { & $newExe maintenance off | Out-Null }
+  if ($gateOwned -and $newExe -and (Test-Path $newExe)) {
+    & $newExe maintenance off --pid $PID | Out-Null
+  }
   Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue
 }

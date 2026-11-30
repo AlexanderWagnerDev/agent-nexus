@@ -87,10 +87,6 @@ async function run() {
     let releasePairing;
     let pairingStarted;
     const pairingGate = new Promise((resolve) => { releasePairing = resolve; });
-    const pairingRequest = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('pairing request was not issued')), 5000);
-      pairingStarted = () => { clearTimeout(timer); resolve(); };
-    });
     await page.route('**/api/v1/devices/pairing', async (route) => {
       pairingStarted();
       await pairingGate;
@@ -101,12 +97,16 @@ async function run() {
       });
     });
     await page.goto(`${baseURL}/#/devices`, { waitUntil: 'networkidle' });
+    const pairingRequest = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('pairing request was not issued')), 5000);
+      pairingStarted = () => { clearTimeout(timer); resolve(); };
+    });
     await page.click('#pair-device');
     await pairingRequest;
     await page.click('#logout');
     await page.waitForSelector('#login-form');
     releasePairing();
-    await page.waitForTimeout(500);
+    await page.waitForLoadState('networkidle');
     assert((await page.locator('.modal').count()) === 0, 'delayed pairing response opened a modal after sign-out');
     assert(!(await page.locator('body').innerText()).includes('PAIRING-SECRET'), 'pairing credential reached the login screen');
     await page.unroute('**/api/v1/devices/pairing');
