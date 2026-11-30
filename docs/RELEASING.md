@@ -50,7 +50,7 @@ require the maintainer's explicit approval.
 
 | Version | Date | Artifacts |
 | --- | --- | --- |
-| v0.1.23 | 2026-11-30 | Pending: the release workflow creates the tag, GitHub release, archives, checksums, SBOMs, cosign bundle and container images after maintainer approval. |
+| [v0.1.23](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.23) | 2026-11-30 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.23`, `0.1.23`, `0.1`, `alpha`, `latest` (digest `sha256:0efe2445b76bfd438053d56095988dc640b65d92da7cde0932aa90bece9bb0dc`) |
 | [v0.1.22](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.22) | 2026-11-28 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.22`, `0.1.22`, `0.1`, `alpha`, `latest` (digest `sha256:ebcfeac185409aed7945d8600f11d54a27b96edb279c5723f43978b6e0402664`) |
 | [v0.1.21](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.21) | 2026-11-28 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.21`, `0.1.21`, `0.1`, `alpha`, `latest` (digest `sha256:46493d217d5d834e5d18e8ca28efb412db7c7a4c62e1ef3e59ad78f9bb1fb092`) |
 | [v0.1.20](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.20) | 2026-11-28 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.20`, `0.1.20`, `0.1`, `alpha`, `latest` (digest `sha256:9d6eb96a31efd8501122b318dc25ca2bcfb88f23da6f2046900110f5fd4c48ee`) |
