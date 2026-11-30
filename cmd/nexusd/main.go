@@ -63,7 +63,7 @@ Usage:
   nexusd discover [--json]
   nexusd acp [--agent <name> [--command <adapter>]]
   nexusd status
-  nexusd maintenance <on --pid PID|off|status>
+  nexusd maintenance <on --pid PID|off [--pid PID] [--force]|status>
   nexusd index [status|rebuild]
   nexusd service <install|uninstall|status>
   nexusd update --check [--channel stable|prerelease|development]
@@ -232,11 +232,18 @@ func statusCmd(args []string) {
 func maintenanceCmd(args []string) {
 	fs := flag.NewFlagSet("maintenance", flag.ExitOnError)
 	pid := fs.Int("pid", 0, "installer process id that owns the gate")
+	force := fs.Bool("force", false, "clear a gate owned by another process")
 	action := "status"
 	rest := args
-	if len(args) > 0 && (args[0] == "on" || args[0] == "off" || args[0] == "status") {
-		action = args[0]
-		rest = args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case "on", "off", "status":
+			action = args[0]
+			rest = args[1:]
+		default:
+			fmt.Fprintln(os.Stderr, "usage: nexusd maintenance <on --pid PID|off [--pid PID] [--force]|status>")
+			os.Exit(2)
+		}
 	}
 	_ = fs.Parse(rest)
 	switch action {
@@ -251,7 +258,11 @@ func maintenanceCmd(args []string) {
 		}
 		fmt.Println("maintenance gate enabled")
 	case "off":
-		if err := host.ClearMaintenance(); err != nil {
+		if *pid <= 0 && !*force {
+			fmt.Fprintln(os.Stderr, "maintenance off requires --pid (or --force)")
+			os.Exit(2)
+		}
+		if err := host.ClearMaintenance(*pid, *force); err != nil {
 			fmt.Fprintln(os.Stderr, "cannot clear the maintenance gate:", err)
 			os.Exit(1)
 		}
@@ -263,7 +274,7 @@ func maintenanceCmd(args []string) {
 		}
 		fmt.Println("maintenance gate is clear")
 	default:
-		fmt.Fprintln(os.Stderr, "usage: nexusd maintenance <on --pid PID|off|status>")
+		fmt.Fprintln(os.Stderr, "usage: nexusd maintenance <on --pid PID|off [--pid PID] [--force]|status>")
 		os.Exit(2)
 	}
 }

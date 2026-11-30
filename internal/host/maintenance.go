@@ -10,11 +10,17 @@ import (
 
 // maintenanceFile marks an external install in progress. The installer creates
 // it before it reads runtime.json and stops the service; the daemon refuses to
-// start new runs while it exists. A lock whose owner died is ignored and
-// removed, so a crashed installer cannot block the host forever.
+// start new runs while it exists. A lock whose owner died is ignored, so a
+// crashed installer cannot block the host forever.
 const maintenanceFile = "maintenance.lock"
 
-const maintenanceMaxAge = time.Hour
+// maintenanceMaxAge is a PID-reuse safety net, not a live-install timeout.
+const maintenanceMaxAge = 24 * time.Hour
+
+var (
+	errMaintenanceBusy  = errors.New("another installer holds the maintenance gate")
+	errMaintenanceOwner = errors.New("maintenance gate is owned by another process")
+)
 
 type maintenanceLock struct {
 	PID       int       `json:"pid"`
@@ -29,9 +35,32 @@ func maintenancePath() (string, error) {
 	return filepath.Join(dir, maintenanceFile), nil
 }
 
+func readMaintenanceLock() (maintenanceLock, bool) {
+	path, err := maintenancePath()
+	if err != nil {
+		return maintenanceLock{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return maintenanceLock{}, false
+	}
+	var lock maintenanceLock
+	if json.Unmarshal(data, &lock) != nil {
+		return maintenanceLock{}, false
+	}
+	return lock, true
+}
+
+func maintenanceLive(lock maintenanceLock) bool {
+	return lock.PID > 0 && time.Since(lock.CreatedAt) <= maintenanceMaxAge && processAlive(lock.PID)
+}
+
 // SetMaintenance creates the install gate. pid must be a living process that
 // lasts for the whole install, normally the installer itself.
 func SetMaintenance(pid int) error {
+	if existing, ok := readMaintenanceLock(); ok && existing.PID != pid && maintenanceLive(existing) {
+		return errMaintenanceBusy
+	}
 	path, err := maintenancePath()
 	if err != nil {
 		return err
@@ -50,7 +79,16 @@ func SetMaintenance(pid int) error {
 	return os.Rename(tmp, path)
 }
 
-func ClearMaintenance() error {
+// ClearMaintenance removes the gate only when pid owns it, unless force is set.
+// Another installer's live gate is left in place.
+func ClearMaintenance(pid int, force bool) error {
+	existing, ok := readMaintenanceLock()
+	if !ok {
+		return nil
+	}
+	if !force && existing.PID != pid {
+		return errMaintenanceOwner
+	}
 	path, err := maintenancePath()
 	if err != nil {
 		return err
@@ -62,25 +100,12 @@ func ClearMaintenance() error {
 }
 
 // MaintenanceHeld reports whether a live external install currently blocks new
-// runs. A stale file is removed.
+// runs. A stale file is ignored and left for the next SetMaintenance to replace.
 func MaintenanceHeld() bool {
 	return maintenanceHeld()
 }
 
 func maintenanceHeld() bool {
-	path, err := maintenancePath()
-	if err != nil {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	var lock maintenanceLock
-	if json.Unmarshal(data, &lock) != nil || lock.PID <= 0 ||
-		time.Since(lock.CreatedAt) > maintenanceMaxAge || !processAlive(lock.PID) {
-		_ = os.Remove(path)
-		return false
-	}
-	return true
+	lock, ok := readMaintenanceLock()
+	return ok && maintenanceLive(lock)
 }

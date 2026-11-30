@@ -976,7 +976,14 @@ func (d *Daemon) handleMessage(ctx context.Context, msg protocol.Envelope) {
 		d.runMu.Unlock()
 		if r != nil {
 			if _, err := r.Write(msg.Data); err != nil {
-				_ = d.send(protocol.Envelope{Type: "run.error", RunID: msg.RunID, Error: err.Error()})
+				if errors.Is(err, errInputQueueFull) {
+					// The process is still alive; a top-level run.error would
+					// mark the run failed. Surface backpressure as an event.
+					_ = d.send(protocol.Envelope{Type: "run.event", RunID: msg.RunID,
+						Event: &protocol.RunEvent{Type: "run.error", Error: err.Error()}})
+				} else {
+					_ = d.send(protocol.Envelope{Type: "run.error", RunID: msg.RunID, Error: err.Error()})
+				}
 			}
 		}
 	case "run.prompt":
@@ -1351,9 +1358,15 @@ func (d *Daemon) reserveRunLocked(sessionKey, runID string) error {
 // afterReserve publishes the reserved run and closes the window where an
 // installer creates the maintenance gate after reserveRunLocked passed but
 // before the run was visible in runtime.json.
-func (d *Daemon) afterReserve() bool {
-	d.writeRuntimeStatus()
-	return !maintenanceHeld()
+func (d *Daemon) afterReserve() error {
+	if err := d.writeRuntimeStatus(); err != nil {
+		d.log.Warn("cannot publish runtime status", "error", err)
+		return fmt.Errorf("cannot publish runtime status: %w", err)
+	}
+	if maintenanceHeld() {
+		return errRunMaintenance
+	}
+	return nil
 }
 
 func (d *Daemon) releaseRunLocked(sessionKey, runID string) {
@@ -1546,10 +1559,13 @@ func runBusy(state string) bool {
 
 // writeRuntimeStatus publishes the active-run count for the updater. A stale
 // file is ignored, so a crashed daemon cannot block a recovery update.
-func (d *Daemon) writeRuntimeStatus() {
+func (d *Daemon) writeRuntimeStatus() error {
 	dir, err := ConfigDir()
 	if err != nil {
-		return
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
 	d.statusMu.Lock()
 	defer d.statusMu.Unlock()
@@ -1559,9 +1575,10 @@ func (d *Daemon) writeRuntimeStatus() {
 	})
 	path := filepath.Join(dir, "runtime.json")
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err == nil {
-		_ = os.Rename(tmp, path)
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
 	}
+	return os.Rename(tmp, path)
 }
 
 func (d *Daemon) sendStoredUpdateStatus() {

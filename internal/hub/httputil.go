@@ -132,11 +132,7 @@ func (t *proxyTrust) trusted(addr string) bool {
 // prepended fake values are ignored. A direct peer that is not an explicitly
 // trusted proxy cannot spoof the header.
 func clientIP(r *http.Request, trust *proxyTrust) string {
-	remote := r.RemoteAddr
-	if host, _, err := net.SplitHostPort(remote); err == nil {
-		remote = host
-	}
-	remote = strings.Trim(remote, "[]")
+	remote := peerHost(r.RemoteAddr)
 	if trust.trusted(remote) {
 		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
 			parts := strings.Split(forwarded, ",")
@@ -156,6 +152,13 @@ func (s *Server) clientIP(r *http.Request) string {
 func loopbackPeer(addr string) bool {
 	ip := net.ParseIP(strings.Trim(addr, "[]"))
 	return ip != nil && ip.IsLoopback()
+}
+
+func peerHost(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		addr = host
+	}
+	return strings.Trim(addr, "[]")
 }
 
 func deviceName(r *http.Request) string {

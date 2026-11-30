@@ -101,8 +101,8 @@ func (d *Daemon) startACPStructured(parent context.Context, spec protocol.RunSpe
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
-	if !d.afterReserve() {
-		fail(errRunMaintenance.Error())
+	if err := d.afterReserve(); err != nil {
+		fail(err.Error())
 		return
 	}
 

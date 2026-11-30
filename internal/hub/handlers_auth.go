@@ -77,10 +77,11 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "invalid setup token")
 			return
 		}
-	} else if !loopbackPeer(s.clientIP(r)) {
-		// Without a token, only a local operator may claim the first account.
-		// A public or proxied caller would otherwise become owner.
-		writeError(w, http.StatusForbidden, "first-run setup requires NEXUS_SETUP_TOKEN when the hub is not reached over loopback")
+	} else if !loopbackPeer(peerHost(r.RemoteAddr)) || r.Header.Get("X-Forwarded-For") != "" {
+		// Without a token, only a direct loopback connection may claim the
+		// first account. A forwarded header means a proxy is relaying the
+		// request, so it is not a local operator.
+		writeError(w, http.StatusForbidden, "first-run setup requires NEXUS_SETUP_TOKEN when the request is not a direct loopback connection")
 		return
 	}
 	req.Username = strings.TrimSpace(strings.ToLower(req.Username))

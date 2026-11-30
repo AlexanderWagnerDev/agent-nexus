@@ -151,7 +151,11 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 	}
 
 	var messages []protocol.Message
-	var loop []protocol.Message
+	var fallback []bool
+	appendMessage := func(msg protocol.Message, loopEvent bool) {
+		messages = append(messages, msg)
+		fallback = append(fallback, loopEvent)
+	}
 	var created, updated time.Time
 	var firstPrompt string
 	assistantSeen := false
@@ -192,9 +196,9 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 			if role == "tool" {
 				text := kimiText(msg.Content)
 				if text != "" {
-					messages = append(messages, protocol.Message{
+					appendMessage(protocol.Message{
 						Role: "tool", Kind: "tool_result", ToolCallID: msg.ToolCallID, Text: text, Timestamp: ts,
-					})
+					}, false)
 				}
 				return nil
 			}
@@ -202,19 +206,19 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 				switch part.Type {
 				case "text":
 					if text := strings.TrimSpace(part.Text); text != "" {
-						messages = append(messages, protocol.Message{Role: role, Kind: "text", Text: text, Timestamp: ts})
+						appendMessage(protocol.Message{Role: role, Kind: "text", Text: text, Timestamp: ts}, false)
 					}
 				case "think":
 					if text := strings.TrimSpace(part.Think); text != "" {
-						messages = append(messages, protocol.Message{Role: "assistant", Kind: "reasoning", Text: text, Timestamp: ts})
+						appendMessage(protocol.Message{Role: "assistant", Kind: "reasoning", Text: text, Timestamp: ts}, false)
 					}
 				}
 			}
 			for _, call := range msg.ToolCalls {
-				messages = append(messages, protocol.Message{
+				appendMessage(protocol.Message{
 					Role: "assistant", Kind: "tool_call", ToolName: call.Name,
 					ToolCallID: call.ID, ToolInput: call.Arguments, Timestamp: ts,
-				})
+				}, false)
 			}
 		case "context.append_loop_event":
 			if rec.Event == nil || assistantSeen {
@@ -227,10 +231,10 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 					return nil
 				}
 				if text := strings.TrimSpace(rec.Event.Part.Text); text != "" {
-					loop = append(loop, protocol.Message{Role: "assistant", Kind: "text", Text: text, Timestamp: ts})
+					appendMessage(protocol.Message{Role: "assistant", Kind: "text", Text: text, Timestamp: ts}, true)
 				}
 				if text := strings.TrimSpace(rec.Event.Part.Think); text != "" {
-					loop = append(loop, protocol.Message{Role: "assistant", Kind: "reasoning", Text: text, Timestamp: ts})
+					appendMessage(protocol.Message{Role: "assistant", Kind: "reasoning", Text: text, Timestamp: ts}, true)
 				}
 			case "tool.call":
 				input := rec.Event.ArgsRaw
@@ -238,16 +242,16 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 					raw, _ := json.Marshal(rec.Event.Args)
 					input = string(raw)
 				}
-				loop = append(loop, protocol.Message{
+				appendMessage(protocol.Message{
 					Role: "assistant", Kind: "tool_call", ToolName: rec.Event.Name,
 					ToolCallID: rec.Event.ToolCallID, ToolInput: input, Timestamp: ts,
-				})
+				}, true)
 			case "tool.result":
 				if rec.Event.Result != nil {
-					loop = append(loop, protocol.Message{
+					appendMessage(protocol.Message{
 						Role: "tool", Kind: "tool_result", ToolCallID: rec.Event.ToolCallID,
 						Text: flattenContent(rec.Event.Result.Output), Timestamp: ts,
-					})
+					}, true)
 				}
 			}
 		}
@@ -256,8 +260,14 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 	if err != nil {
 		return protocol.Session{}, nil, err
 	}
-	if !assistantSeen && len(loop) > 0 {
-		messages = append(messages, loop...)
+	if assistantSeen {
+		kept := messages[:0]
+		for i, msg := range messages {
+			if !fallback[i] {
+				kept = append(kept, msg)
+			}
+		}
+		messages = kept
 	}
 	if s.Cwd == "" {
 		s.Cwd = homeDir()
@@ -277,12 +287,11 @@ func (a *KimiAdapter) read(path string) (protocol.Session, []protocol.Message, e
 			s.MessageCount++
 		}
 	}
-	if created.IsZero() {
-		created = parseTime(state.CreatedAt)
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = created
 	}
-	s.CreatedAt, s.UpdatedAt = created, updated
 	if s.UpdatedAt.IsZero() {
-		s.UpdatedAt = parseTime(state.UpdatedAt)
+		s.UpdatedAt = updated
 	}
 	if s.UpdatedAt.IsZero() {
 		s.UpdatedAt = st.ModTime().UTC()
@@ -318,23 +327,39 @@ func timeFromMillis(ms int64) time.Time {
 	return time.UnixMilli(ms).UTC()
 }
 
+// kimiCacheStamp includes state.json because it can change the title or the
+// timestamps without touching the journal.
+func kimiCacheStamp(path string) (time.Time, int64) {
+	statePath := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(path))), "state.json")
+	var mod time.Time
+	var size int64
+	for _, p := range []string{path, statePath} {
+		st, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if st.ModTime().After(mod) {
+			mod = st.ModTime()
+		}
+		size += st.Size()
+	}
+	return mod, size
+}
+
 func (a *KimiAdapter) ListSessions(ctx context.Context) ([]protocol.Session, error) {
 	var out []protocol.Session
 	for _, path := range a.files() {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		st, err := os.Stat(path)
-		if err != nil {
-			continue
-		}
-		if cached, ok := a.cache.get(path, st.ModTime(), st.Size()); ok {
+		mod, size := kimiCacheStamp(path)
+		if cached, ok := a.cache.get(path, mod, size); ok {
 			out = append(out, cached)
 			continue
 		}
 		s, _, err := a.read(path)
 		if err == nil {
-			a.cache.put(path, st.ModTime(), st.Size(), s)
+			a.cache.put(path, mod, size, s)
 			out = append(out, s)
 		}
 	}
