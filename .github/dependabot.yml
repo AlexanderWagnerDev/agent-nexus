@@ -1,29 +1,62 @@
 version: 2
 updates:
-  - package-ecosystem: gomod
-    directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    groups:
-      go-dependencies:
-        patterns: ["*"]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    groups:
-      actions:
-        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
+    target-branch: main
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
+      default-days: 0
+    open-pull-requests-limit: 10
+    groups:
+      docker-all:
+        patterns:
+          - "*"
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: main
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 0
+    open-pull-requests-limit: 10
+    groups:
+      compose-all:
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 0
+    open-pull-requests-limit: 10
+    groups:
+      github-actions-all:
+        patterns:
+          - "*"
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: main
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 0
+    open-pull-requests-limit: 10
+    groups:
+      gomod-all:
+        patterns:
+          - "*"
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: main
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 0
+    open-pull-requests-limit: 10
+    groups:
+      npm-all:
+        patterns:
+          - "*"
