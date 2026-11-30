@@ -131,7 +131,7 @@ type pairRequest struct {
 }
 
 func (s *Server) handlePairHost(w http.ResponseWriter, r *http.Request) {
-	if !s.pairLimiter.allow(clientIP(r)) {
+	if !s.pairLimiter.allow(s.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "too many pairing attempts")
 		return
 	}

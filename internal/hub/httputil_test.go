@@ -40,27 +40,53 @@ func TestBodyLimitAllowsQueuedPromptAttachments(t *testing.T) {
 	}
 }
 
-func TestClientIPIgnoresSpoofedForwardedForFromPublicPeers(t *testing.T) {
+func TestClientIPHonoursOnlyExplicitTrustedProxies(t *testing.T) {
+	trust, err := parseProxyTrust([]string{"10.0.0.0/8", "192.0.2.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	direct := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
 	direct.RemoteAddr = "203.0.113.7:4242"
 	direct.Header.Set("X-Forwarded-For", "10.0.0.1")
-	if got := clientIP(direct); got != "203.0.113.7" {
+	if got := clientIP(direct, trust); got != "203.0.113.7" {
 		t.Fatalf("public peer spoofed its address: %q", got)
 	}
 
-	// Behind a proxy on a private/loopback address the header is used, and only
-	// the rightmost entry counts.
+	// A private peer is not a proxy unless it is configured; otherwise a LAN
+	// client can rotate the header and bypass the per-IP limiter.
+	private := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	private.RemoteAddr = "172.16.5.5:4242"
+	private.Header.Set("X-Forwarded-For", "198.51.100.9")
+	if got := clientIP(private, trust); got != "172.16.5.5" {
+		t.Fatalf("unconfigured private peer spoofed its address: %q", got)
+	}
+
+	// A configured CIDR is trusted, and only the rightmost entry counts.
 	proxied := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
 	proxied.RemoteAddr = "10.1.2.3:4242"
 	proxied.Header.Set("X-Forwarded-For", "1.2.3.4, 198.51.100.9")
-	if got := clientIP(proxied); got != "198.51.100.9" {
+	if got := clientIP(proxied, trust); got != "198.51.100.9" {
 		t.Fatalf("proxied client address = %q", got)
 	}
 
+	// An exact IP entry works too.
+	exact := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	exact.RemoteAddr = "192.0.2.10:4242"
+	exact.Header.Set("X-Forwarded-For", "198.51.100.10")
+	if got := clientIP(exact, trust); got != "198.51.100.10" {
+		t.Fatalf("exact proxy address = %q", got)
+	}
+
+	// Loopback works without configuration.
 	ipv6 := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
 	ipv6.RemoteAddr = "[::1]:8080"
 	ipv6.Header.Set("X-Forwarded-For", "2001:db8::5")
-	if got := clientIP(ipv6); got != "2001:db8::5" {
+	if got := clientIP(ipv6, nil); got != "2001:db8::5" {
 		t.Fatalf("loopback proxy address = %q", got)
+	}
+
+	if _, err := parseProxyTrust([]string{"not-an-ip"}); err == nil {
+		t.Fatal("invalid trusted proxy was accepted")
 	}
 }

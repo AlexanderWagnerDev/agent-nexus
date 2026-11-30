@@ -975,7 +975,9 @@ func (d *Daemon) handleMessage(ctx context.Context, msg protocol.Envelope) {
 		r := d.runs[msg.RunID]
 		d.runMu.Unlock()
 		if r != nil {
-			_, _ = r.Write(msg.Data)
+			if _, err := r.Write(msg.Data); err != nil {
+				_ = d.send(protocol.Envelope{Type: "run.error", RunID: msg.RunID, Error: err.Error()})
+			}
 		}
 	case "run.prompt":
 		if len(msg.Message) > 256<<10 {
@@ -1326,19 +1328,32 @@ func (d *Daemon) sessionActiveLocked(key string) bool {
 	return false
 }
 
+var (
+	errRunBusy        = errors.New("session is already active in another run on this host")
+	errRunMaintenance = errors.New("host maintenance is in progress; start the run again afterwards")
+)
+
 // reserveRunLocked claims a session and run id for the short window between
 // validation and process registration. Callers must hold runMu.
-func (d *Daemon) reserveRunLocked(sessionKey, runID string) bool {
-	if d.updating.Load() {
-		return false
+func (d *Daemon) reserveRunLocked(sessionKey, runID string) error {
+	if d.updating.Load() || maintenanceHeld() {
+		return errRunMaintenance
 	}
 	if d.sessionActiveLocked(sessionKey) || d.starting[sessionKey] ||
 		d.runActiveLocked(runID) || d.startingRuns[runID] {
-		return false
+		return errRunBusy
 	}
 	d.starting[sessionKey] = true
 	d.startingRuns[runID] = true
-	return true
+	return nil
+}
+
+// afterReserve publishes the reserved run and closes the window where an
+// installer creates the maintenance gate after reserveRunLocked passed but
+// before the run was visible in runtime.json.
+func (d *Daemon) afterReserve() bool {
+	d.writeRuntimeStatus()
+	return !maintenanceHeld()
 }
 
 func (d *Daemon) releaseRunLocked(sessionKey, runID string) {

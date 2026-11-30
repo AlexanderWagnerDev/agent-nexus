@@ -259,6 +259,18 @@ func (c Config) ACPCommand(agent string) string {
 			return `"` + path + `" --acp`
 		}
 	}
+	if agent == "kimi" {
+		for _, name := range []string{"kimi", "kimi-code"} {
+			if path, err := exec.LookPath(name); err == nil {
+				return `"` + path + `" acp`
+			}
+		}
+	}
+	if agent == "dsh" {
+		if path, err := exec.LookPath("dsh"); err == nil {
+			return `"` + path + `" --profile acp`
+		}
+	}
 	return ""
 }
 

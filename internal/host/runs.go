@@ -20,6 +20,17 @@ import (
 	"github.com/aymanbagabas/go-pty"
 )
 
+// Terminal input is queued so a child that stops reading stdin cannot block
+// the daemon's read loop or Stop. The byte budget bounds memory per run; a
+// hub message is at most 2 MiB, so one full message fits but a second waits
+// for the writer to drain.
+const (
+	inputQueueBytes    = 2 << 20
+	inputQueueMessages = 64
+)
+
+var errInputQueueFull = errors.New("terminal input queue is full")
+
 // Run is one live process attached to an agent session.
 type Run struct {
 	id         string
@@ -35,6 +46,13 @@ type Run struct {
 	ptyOnce    sync.Once
 	writeMu    sync.Mutex
 	buffer     *outputBuffer
+
+	writerOnce sync.Once
+	writerStop sync.Once
+	writeCh    chan []byte
+	stopWrite  chan struct{}
+	queued     atomic.Int64
+	writerDead atomic.Bool
 
 	// Reader progress lets the exit supervisor close the pty only after the
 	// available output was consumed. The quiet clock starts when the reader
@@ -109,6 +127,78 @@ func (b *outputBuffer) snapshot() []bufferedChunk {
 }
 
 func (r *Run) Write(data []byte) (int, error) {
+	if r.stopped.Load() || r.writerDead.Load() {
+		return 0, errors.New("run is stopped")
+	}
+	r.writerOnce.Do(r.startWriter)
+	cp := append([]byte(nil), data...)
+	if !r.reserveInput(len(cp)) {
+		return 0, errInputQueueFull
+	}
+	select {
+	case <-r.stopWrite:
+		r.queued.Add(-int64(len(cp)))
+		return 0, errors.New("run is stopped")
+	default:
+	}
+	select {
+	case r.writeCh <- cp:
+		return len(data), nil
+	default:
+		r.queued.Add(-int64(len(cp)))
+		return 0, errInputQueueFull
+	}
+}
+
+func (r *Run) reserveInput(n int) bool {
+	if n > inputQueueBytes {
+		return false
+	}
+	for {
+		used := r.queued.Load()
+		if used+int64(n) > inputQueueBytes {
+			return false
+		}
+		if r.queued.CompareAndSwap(used, used+int64(n)) {
+			return true
+		}
+	}
+}
+
+func (r *Run) startWriter() {
+	r.writeCh = make(chan []byte, inputQueueMessages)
+	r.stopWrite = make(chan struct{})
+	go r.writeLoop()
+}
+
+// stopWriter releases the writer goroutine. It is safe before the writer was
+// ever started; terminate and Stop may both reach it.
+func (r *Run) stopWriter() {
+	r.writerOnce.Do(r.startWriter)
+	r.writerStop.Do(func() { close(r.stopWrite) })
+}
+
+func (r *Run) writeLoop() {
+	for {
+		select {
+		case <-r.stopWrite:
+			return
+		case data := <-r.writeCh:
+			r.writeMu.Lock()
+			_, err := r.pty.Write(data)
+			r.writeMu.Unlock()
+			r.queued.Add(-int64(len(data)))
+			if err != nil {
+				r.writerDead.Store(true)
+				return
+			}
+		}
+	}
+}
+
+// writeDirect bypasses the queue. Stop uses it for the courtesy Ctrl-C so a
+// full queue cannot swallow the interrupt.
+func (r *Run) writeDirect(data []byte) (int, error) {
 	r.writeMu.Lock()
 	defer r.writeMu.Unlock()
 	return r.pty.Write(data)
@@ -131,7 +221,7 @@ func (r *Run) Stop() {
 	// block the stop path; terminate() closes the PTY and releases the write.
 	courtesy := make(chan struct{})
 	go func() {
-		_, _ = r.Write([]byte{3})
+		_, _ = r.writeDirect([]byte{3})
 		close(courtesy)
 	}()
 	select {
@@ -144,6 +234,8 @@ func (r *Run) Stop() {
 
 func (r *Run) terminate() {
 	r.closeOnce.Do(func() {
+		r.stopped.Store(true)
+		r.stopWriter()
 		if r.guard != nil {
 			r.guard.Terminate()
 		}
@@ -292,10 +384,10 @@ func (d *Daemon) startRun(ctx context.Context, spec protocol.RunSpec) {
 		sessionKey = spec.Agent + ":new:" + randomRunKey()
 	}
 	d.runMu.Lock()
-	reserved := d.reserveRunLocked(sessionKey, spec.RunID)
+	reserveErr := d.reserveRunLocked(sessionKey, spec.RunID)
 	d.runMu.Unlock()
-	if !reserved {
-		fail("session is already active in another run on this host")
+	if reserveErr != nil {
+		fail(reserveErr.Error())
 		return
 	}
 	defer func() {
@@ -303,6 +395,10 @@ func (d *Daemon) startRun(ctx context.Context, spec protocol.RunSpec) {
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
+	if !d.afterReserve() {
+		fail(errRunMaintenance.Error())
+		return
+	}
 
 	cols, rows := spec.Cols, spec.Rows
 	if cols <= 0 {

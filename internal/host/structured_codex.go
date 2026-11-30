@@ -118,10 +118,10 @@ func (d *Daemon) startCodexStructured(parent context.Context, spec protocol.RunS
 		sessionKey = "codex:fork:" + randomRunKey()
 	}
 	d.runMu.Lock()
-	reserved := d.reserveRunLocked(sessionKey, spec.RunID)
+	reserveErr := d.reserveRunLocked(sessionKey, spec.RunID)
 	d.runMu.Unlock()
-	if !reserved {
-		fail("session is already active in another run on this host")
+	if reserveErr != nil {
+		fail(reserveErr.Error())
 		return
 	}
 	defer func() {
@@ -129,6 +129,10 @@ func (d *Daemon) startCodexStructured(parent context.Context, spec protocol.RunS
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
+	if !d.afterReserve() {
+		fail(errRunMaintenance.Error())
+		return
+	}
 
 	bin := ""
 	for _, a := range d.adapterList() {

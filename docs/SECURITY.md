@@ -2,9 +2,9 @@
 
 AgentNexus lets authenticated users drive coding agents on remote machines. A coding agent can read and modify files and execute commands, so **remote control of an agent is remote code execution**. Security is therefore a core design concern, not an add-on. This document defines the threat model and the security design. Architecture context: [ARCHITECTURE.md §11](ARCHITECTURE.md#11-security-architecture-overview); requirements: [PLAN.md](PLAN.md) (FR-02, FR-40 … FR-46, NFR-01, NFR-02).
 
-> **Status:** design plus implemented subset. The v0.1.22 build implements WebAuthn passkeys, password + optional TOTP, device sessions/revocation, Ed25519 host pairing and challenge-response, host policy, CSRF/Origin checks, hash-chained audit, OpenCode/Codex/ACP approvals, Web Push, multi-user grants, five-minute step-up confirmation for sensitive actions, replay-protected hub-to-host command signing, and checksum/optional-cosign verified host self-updates. Opt-in device-signed commands are implemented for native clients; the browser UI remains cookie-authenticated and host-side device-identity verification is not implemented. Host pairing requires SAS confirmation, device (QR) pairing does not yet. Nothing here has received an external audit.
+> **Status:** design plus implemented subset. The v0.1.23 build implements WebAuthn passkeys, password + optional TOTP, device sessions/revocation, Ed25519 host pairing and challenge-response, host policy, CSRF/Origin checks, hash-chained audit, OpenCode/Codex/ACP approvals, Web Push, multi-user grants, five-minute step-up confirmation for sensitive actions, replay-protected hub-to-host command signing, and checksum/optional-cosign verified host self-updates. Opt-in device-signed commands are implemented for native clients; the browser UI remains cookie-authenticated and host-side device-identity verification is not implemented. Host pairing requires SAS confirmation, device (QR) pairing does not yet. Nothing here has received an external audit.
 
-### v0.1.22 implementation notes
+### v0.1.23 implementation notes
 
 | Control | Implemented | Gap |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ AgentNexus lets authenticated users drive coding agents on remote machines. A co
 | Encryption in transit | TLS terminated by the hub or a reverse proxy; outbound WSS | no end-to-end encryption; hub is trusted in the alpha |
 | Audit | hash-chained append-only table plus host-local JSONL audit, verification endpoint/UI | host-local log is not hash-chained |
 | Device revocation | deletes sessions and closes open browser sockets | push subscriptions are not deleted with the device |
-| Rate limiting | login (10 / 5 min per IP+user), pairing (10 / 10 min per IP); `X-Forwarded-For` is only honoured when the direct peer is loopback/private, using the rightmost entry, and password hashing runs in four bounded Argon2 slots | in-memory only, per-process. In a container the peer is always private, so never publish the hub port directly; keep it reachable only through the TLS proxy |
+| Rate limiting | login (10 / 5 min per IP+user), pairing (10 / 10 min per IP); `X-Forwarded-For` is only honoured from loopback or an explicitly configured `NEXUS_TRUSTED_PROXIES` peer, using the rightmost entry, and password hashing runs in four bounded Argon2 slots | in-memory only, per-process. Set `NEXUS_TRUSTED_PROXIES` to the proxy network; never publish the hub port directly |
 | RBAC | owner/admin/member/viewer roles; per-host grants (`view`, `read_transcript`, `resume`, `create`, `fork`, `terminal_input`, `approve`, `manage`) | no invitations, no per-user host ownership UI for members beyond grants |
 | Live browser sockets | re-checked against the session store every 60 s; logout, device revocation and a role change close them, and run output is re-authorized against `read_transcript` on every broadcast | a socket can outlive an expired cookie for at most one minute |
 | Web Push | VAPID, content-free payloads, subscriptions bound to user and device; private key encrypted at rest | permission is browser-controlled |
@@ -198,7 +198,7 @@ flowchart LR
 - **Passkeys:** WebAuthn registration and login (`go-webauthn/webauthn`), relying-party ID = hub hostname. A passkey can also be used for step-up. Passkeys are optional; password login remains available.
 - **Password fallback:** Argon2id with m = 64 MiB, t = 3, p = 2 and a 16-byte salt; optional TOTP (RFC 6238) as a second factor.
 - **Recovery:** there are no recovery codes and no local credential-reset command. Recovery requires shell access to the hub data directory (or restoring a backup); losing both password and passkeys means the account cannot be recovered through the API.
-- **First run:** the first account created through `/api/v1/setup` becomes `owner`; the setup endpoint refuses a second account. Bind the hub to loopback for setup or place it behind your TLS proxy.
+- **First run:** the first account created through `/api/v1/setup` becomes `owner`; the setup endpoint refuses a second account. Set `NEXUS_SETUP_TOKEN` (needed for a fresh public deployment) so a public caller cannot claim the owner account. Without a token, the hub accepts setup only from a loopback peer.
 - **Sessions:** server-side session records keyed by a SHA-256 token hash and bound to a device row; cookie `nexus_session` (`HttpOnly`, `SameSite=Strict`, `Secure` when served over TLS); absolute lifetime 30 days; expiry and device revocation are checked on every request. Expired sessions are purged at hub start.
 - **Step-up authentication** (password or passkey confirmation valid for 5 minutes) for: pairing or revoking hosts, host update installation, adding/revoking devices, device keys, user management, host grants, API tokens and renaming/disabling a host. Approval decisions do not require an extra step-up.
 - **Not implemented:** recovery codes, session idle timeout/rotation, OIDC login and a local credential-reset CLI.

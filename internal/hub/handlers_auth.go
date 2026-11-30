@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -39,15 +40,17 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"setup_required": n == 0,
-		"hub_name":       s.cfg.HubName,
-		"version":        Version,
+		"setup_required":       n == 0,
+		"setup_token_required": s.cfg.SetupToken != "",
+		"hub_name":             s.cfg.HubName,
+		"version":              Version,
 	})
 }
 
 type setupRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	SetupToken string `json:"setup_token"`
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +66,21 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	var req setupRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if s.cfg.SetupToken != "" {
+		supplied := r.Header.Get("X-Nexus-Setup-Token")
+		if supplied == "" {
+			supplied = req.SetupToken
+		}
+		if subtle.ConstantTimeCompare([]byte(supplied), []byte(s.cfg.SetupToken)) != 1 {
+			writeError(w, http.StatusForbidden, "invalid setup token")
+			return
+		}
+	} else if !loopbackPeer(s.clientIP(r)) {
+		// Without a token, only a local operator may claim the first account.
+		// A public or proxied caller would otherwise become owner.
+		writeError(w, http.StatusForbidden, "first-run setup requires NEXUS_SETUP_TOKEN when the hub is not reached over loopback")
 		return
 	}
 	req.Username = strings.TrimSpace(strings.ToLower(req.Username))
@@ -113,7 +131,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.TrimSpace(strings.ToLower(req.Username))
-	key := clientIP(r) + "|" + req.Username
+	key := s.clientIP(r) + "|" + req.Username
 	if !s.loginLimiter.allow(key) {
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests, "too many attempts; try again later")
@@ -124,12 +142,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		// Equalize timing with a real password check so the response does not
 		// reveal whether the username exists.
 		_ = VerifyPasswordBounded(dummyPasswordHash(), req.Password)
-		s.audit(req.Username, "auth.login_failed", map[string]string{"ip": clientIP(r)})
+		s.audit(req.Username, "auth.login_failed", map[string]string{"ip": s.clientIP(r)})
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 	if !VerifyPasswordBounded(user.PasswordHash, req.Password) {
-		s.audit(req.Username, "auth.login_failed", map[string]string{"ip": clientIP(r)})
+		s.audit(req.Username, "auth.login_failed", map[string]string{"ip": s.clientIP(r)})
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
@@ -143,7 +161,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token)
-	s.audit(user.Username, "auth.login", map[string]string{"device_id": device.ID, "ip": clientIP(r)})
+	s.audit(user.Username, "auth.login", map[string]string{"device_id": device.ID, "ip": s.clientIP(r)})
 	writeJSON(w, http.StatusOK, map[string]any{"username": user.Username, "role": user.Role})
 }
 

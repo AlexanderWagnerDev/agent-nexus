@@ -213,7 +213,7 @@ type passkeyLoginBeginRequest struct {
 }
 
 func (s *Server) handlePasskeyLoginBegin(w http.ResponseWriter, r *http.Request) {
-	if !s.loginLimiter.allow("passkey|" + clientIP(r)) {
+	if !s.loginLimiter.allow("passkey|" + s.clientIP(r)) {
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests, "too many attempts; try again later")
 		return

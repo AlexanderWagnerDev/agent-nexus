@@ -3,6 +3,7 @@ package hub
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -72,18 +73,71 @@ func (s *Server) decodeSignedJSON(w http.ResponseWriter, r *http.Request, v any)
 	return true
 }
 
-// clientIP returns the address used for rate limits and audit entries. A
-// reverse proxy runs on a loopback or private address and may forward the
-// client in X-Forwarded-For; a direct public client can therefore not spoof
-// the header to escape per-IP limits. The rightmost entry is the one the last
-// proxy observed, so prepended fake values are ignored.
-func clientIP(r *http.Request) string {
+// proxyTrust is the explicit set of peers whose X-Forwarded-For header is
+// honoured. Loopback is always trusted so a local reverse proxy works without
+// configuration; any other peer must be listed.
+type proxyTrust struct {
+	ips  map[string]struct{}
+	nets []*net.IPNet
+}
+
+func parseProxyTrust(entries []string) (*proxyTrust, error) {
+	trust := &proxyTrust{ips: map[string]struct{}{}}
+	for _, raw := range entries {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if strings.Contains(raw, "/") {
+			_, network, err := net.ParseCIDR(raw)
+			if err != nil {
+				return nil, fmt.Errorf("invalid trusted proxy CIDR %q", raw)
+			}
+			trust.nets = append(trust.nets, network)
+			continue
+		}
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			return nil, fmt.Errorf("invalid trusted proxy address %q", raw)
+		}
+		trust.ips[ip.String()] = struct{}{}
+	}
+	return trust, nil
+}
+
+func (t *proxyTrust) trusted(addr string) bool {
+	ip := net.ParseIP(strings.Trim(addr, "[]"))
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	if t == nil {
+		return false
+	}
+	if _, ok := t.ips[ip.String()]; ok {
+		return true
+	}
+	for _, network := range t.nets {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP returns the address used for rate limits and audit entries. The
+// rightmost X-Forwarded-For entry is the one the last proxy observed, so
+// prepended fake values are ignored. A direct peer that is not an explicitly
+// trusted proxy cannot spoof the header.
+func clientIP(r *http.Request, trust *proxyTrust) string {
 	remote := r.RemoteAddr
 	if host, _, err := net.SplitHostPort(remote); err == nil {
 		remote = host
 	}
 	remote = strings.Trim(remote, "[]")
-	if proxyPeer(remote) {
+	if trust.trusted(remote) {
 		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
 			parts := strings.Split(forwarded, ",")
 			candidate := strings.TrimSpace(parts[len(parts)-1])
@@ -95,14 +149,13 @@ func clientIP(r *http.Request) string {
 	return remote
 }
 
-// proxyPeer reports whether the direct peer is local or private, which is
-// where a reverse proxy sits in the documented deployments.
-func proxyPeer(addr string) bool {
-	ip := net.ParseIP(addr)
-	if ip == nil {
-		return false
-	}
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+func (s *Server) clientIP(r *http.Request) string {
+	return clientIP(r, s.trustedProxies)
+}
+
+func loopbackPeer(addr string) bool {
+	ip := net.ParseIP(strings.Trim(addr, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 func deviceName(r *http.Request) string {

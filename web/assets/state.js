@@ -2,6 +2,7 @@
 export const state = {
   me: null,
   setupRequired: false,
+  setupTokenRequired: false,
   hubName: 'AgentNexus',
   version: '',
   embed: false,

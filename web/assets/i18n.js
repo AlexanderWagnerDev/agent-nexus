@@ -53,6 +53,9 @@ const de = {
   Username: 'Benutzername',
   Password: 'Passwort',
   'Create hub': 'Hub anlegen',
+  'Setup token': 'Setup-Token',
+  'The hub operator must provide the setup token configured on the server.':
+    'Der Betreiber des Hubs muss den auf dem Server konfigurierten Setup-Token angeben.',
   'First-run setup': 'Ersteinrichtung',
   'Creating...': 'Wird angelegt…',
   'Sign in': 'Anmelden',

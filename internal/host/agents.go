@@ -37,6 +37,8 @@ var agentSpecs = []agentSpec{
 	{name: "devin", binary: "devin"},
 	{name: "grok", binary: "grok"},
 	{name: "qwen", binary: "qwen", aliases: []string{"qwen-code"}},
+	{name: "kimi", binary: "kimi", aliases: []string{"kimi-code"}},
+	{name: "dsh", binary: "dsh"},
 	{name: "copilot", binary: "copilot", requireVersion: []string{"copilot"}, rejectVersion: []string{"was not found"}, versionArgs: []string{"version"}},
 	{name: "pi", binary: "pi"},
 }
@@ -50,6 +52,12 @@ func DetectAdapters(logger *slog.Logger) []Adapter {
 	for _, spec := range agentSpecs {
 		path, ok := findAgentBinary(spec, dirs)
 		if !ok {
+			continue
+		}
+		// `dsh` is also the name of an unrelated distributed shell. DeepSeek
+		// Harness keeps its store on first launch, so a bare binary without one
+		// is not adopted.
+		if spec.name == "dsh" && !NewDSHAdapter("").storeExists() {
 			continue
 		}
 		switch spec.name {
@@ -71,6 +79,10 @@ func DetectAdapters(logger *slog.Logger) []Adapter {
 			out = append(out, NewGrokAdapter(path))
 		case "qwen":
 			out = append(out, NewQwenAdapter(path))
+		case "kimi":
+			out = append(out, NewKimiAdapter(path))
+		case "dsh":
+			out = append(out, NewDSHAdapter(path))
 		case "copilot":
 			out = append(out, NewCopilotAdapter(path))
 		case "pi":
@@ -95,7 +107,7 @@ func DetectAdapters(logger *slog.Logger) []Adapter {
 		}
 	}
 	for _, adapter := range []Adapter{
-		NewGrokAdapter(""), NewQwenAdapter(""), NewCopilotAdapter(""), NewPiAdapter(""),
+		NewGrokAdapter(""), NewQwenAdapter(""), NewKimiAdapter(""), NewDSHAdapter(""), NewCopilotAdapter(""), NewPiAdapter(""),
 	} {
 		if detected[adapter.Name()] {
 			continue

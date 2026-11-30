@@ -6,6 +6,44 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-11-30
+
+### Added
+
+- Kimi Code CLI and DeepSeek Harness are first-class agents: detection, session
+  discovery, transcript and search, plus structured mode through `kimi acp` and
+  `dsh --profile acp`. Kimi Code resumes in a terminal with
+  `kimi --session <id>`; DeepSeek Harness has no documented terminal resume, so
+  it advertises discovery and transcript only. Formats are documented in
+  `docs/AGENT-INTEGRATIONS.md` and pinned by fixture tests.
+
+### Security
+
+- First-run setup accepts `NEXUS_SETUP_TOKEN`. The compose and Portainer stacks
+  pass it through when set; without a token the hub accepts setup only from
+  loopback. A public caller can no longer become owner by reaching
+  `/api/v1/setup` first.
+- `X-Forwarded-For` is honoured only from loopback or an explicit
+  `NEXUS_TRUSTED_PROXIES` address/CIDR. A private LAN peer can no longer rotate
+  the header to bypass login and pairing rate limits.
+- Terminal input is queued with a 2 MiB per-run budget. An agent that stops
+  reading stdin can no longer block the daemon or `run.stop` on Unix.
+
+### Fixed
+
+- The external installers create a `maintenance.lock` gate before reading the
+  runtime snapshot and stopping the service. A run started in the TOCTOU window
+  is rejected by the daemon instead of being killed. A stale gate from a
+  crashed installer is ignored and removed.
+- The browser account-boundary regression is now covered by a Playwright test
+  that delays the pairing response across sign-out.
+
+### Changed
+
+- `NEXUS_SETUP_TOKEN` is optional at container start. A fresh public
+  deployment must set it (`openssl rand -hex 32`) to complete setup through the
+  proxy; without it setup is loopback-only. Existing hubs are unaffected.
+
 ## [0.1.22] - 2026-11-28
 
 ### Fixed

@@ -34,6 +34,8 @@ func main() {
 		acpCmd(os.Args[2:])
 	case "status":
 		statusCmd(os.Args[2:])
+	case "maintenance":
+		maintenanceCmd(os.Args[2:])
 	case "index":
 		indexCmd(os.Args[2:])
 	case "update":
@@ -61,6 +63,7 @@ Usage:
   nexusd discover [--json]
   nexusd acp [--agent <name> [--command <adapter>]]
   nexusd status
+  nexusd maintenance <on --pid PID|off|status>
   nexusd index [status|rebuild]
   nexusd service <install|uninstall|status>
   nexusd update --check [--channel stable|prerelease|development]
@@ -223,6 +226,48 @@ func statusCmd(args []string) {
 		cfg.HostName, cfg.HostID, cfg.HubURL, cfg.Policy.AllowedRoots, cfg.Policy.AllowedAgents, cfg.Policy.AllowNew, cfg.Policy.AllowFork, active, fresh)
 }
 
+// maintenanceCmd creates or clears the external-install gate. The installer
+// owns the gate with its own PID; a crashed installer therefore leaves only a
+// stale file that the daemon ignores and removes.
+func maintenanceCmd(args []string) {
+	fs := flag.NewFlagSet("maintenance", flag.ExitOnError)
+	pid := fs.Int("pid", 0, "installer process id that owns the gate")
+	action := "status"
+	rest := args
+	if len(args) > 0 && (args[0] == "on" || args[0] == "off" || args[0] == "status") {
+		action = args[0]
+		rest = args[1:]
+	}
+	_ = fs.Parse(rest)
+	switch action {
+	case "on":
+		if *pid <= 0 {
+			fmt.Fprintln(os.Stderr, "maintenance on requires --pid")
+			os.Exit(2)
+		}
+		if err := host.SetMaintenance(*pid); err != nil {
+			fmt.Fprintln(os.Stderr, "cannot create the maintenance gate:", err)
+			os.Exit(1)
+		}
+		fmt.Println("maintenance gate enabled")
+	case "off":
+		if err := host.ClearMaintenance(); err != nil {
+			fmt.Fprintln(os.Stderr, "cannot clear the maintenance gate:", err)
+			os.Exit(1)
+		}
+		fmt.Println("maintenance gate cleared")
+	case "status":
+		if host.MaintenanceHeld() {
+			fmt.Println("maintenance gate is active")
+			return
+		}
+		fmt.Println("maintenance gate is clear")
+	default:
+		fmt.Fprintln(os.Stderr, "usage: nexusd maintenance <on --pid PID|off|status>")
+		os.Exit(2)
+	}
+}
+
 func indexCmd(args []string) {
 	fs := flag.NewFlagSet("index", flag.ExitOnError)
 	fs.Parse(args)
@@ -284,7 +329,7 @@ func acpCmd(args []string) {
 		for name, cmd := range cfg.ACPCommands {
 			fmt.Printf("%-9s %s\n", name, cmd)
 		}
-		for _, name := range []string{"claude", "commandcode", "cursor", "devin", "qwen", "copilot"} {
+		for _, name := range []string{"claude", "commandcode", "cursor", "devin", "qwen", "kimi", "dsh", "copilot"} {
 			if detected := cfg.ACPCommand(name); detected != "" && cfg.ACPCommands[name] == "" {
 				fmt.Printf("%-9s %s (auto-detected)\n", name, detected)
 			}

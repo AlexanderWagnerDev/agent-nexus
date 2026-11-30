@@ -104,10 +104,10 @@ func (d *Daemon) startStructuredRun(parent context.Context, spec protocol.RunSpe
 		sessionKey = spec.Agent + ":fork:" + randomRunKey()
 	}
 	d.runMu.Lock()
-	reserved := d.reserveRunLocked(sessionKey, spec.RunID)
+	reserveErr := d.reserveRunLocked(sessionKey, spec.RunID)
 	d.runMu.Unlock()
-	if !reserved {
-		fail("session is already active in another run on this host")
+	if reserveErr != nil {
+		fail(reserveErr.Error())
 		return
 	}
 	defer func() {
@@ -115,6 +115,10 @@ func (d *Daemon) startStructuredRun(parent context.Context, spec protocol.RunSpe
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
+	if !d.afterReserve() {
+		fail(errRunMaintenance.Error())
+		return
+	}
 
 	port, err := freeLoopbackPort()
 	if err != nil {
@@ -334,6 +338,10 @@ func (d *Daemon) agentBinary(a Adapter) string {
 		return v.bin
 	case *QwenAdapter:
 		return v.bin
+	case *KimiAdapter:
+		return v.bin
+	case *DSHAdapter:
+		return v.bin
 	case *CopilotAdapter:
 		return v.bin
 	case *PiAdapter:
@@ -362,6 +370,18 @@ func (d *Daemon) acpCommand(agent string) string {
 		if a := d.adapter(agent); a != nil {
 			if bin := d.agentBinary(a); bin != "" {
 				return `"` + bin + `" --acp`
+			}
+		}
+	case "kimi":
+		if a := d.adapter(agent); a != nil {
+			if bin := d.agentBinary(a); bin != "" {
+				return `"` + bin + `" acp`
+			}
+		}
+	case "dsh":
+		if a := d.adapter(agent); a != nil {
+			if bin := d.agentBinary(a); bin != "" {
+				return `"` + bin + `" --profile acp`
 			}
 		}
 	}

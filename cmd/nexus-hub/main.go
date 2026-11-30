@@ -50,6 +50,8 @@ func main() {
 		maxUser     = flag.Int("max-runs-per-user", envInt("NEXUS_MAX_RUNS_PER_USER", 0), "concurrent run limit per user (0 = unlimited)")
 		maxProject  = flag.Int("max-runs-per-project", envInt("NEXUS_MAX_RUNS_PER_PROJECT", 0), "concurrent run limit per project (0 = unlimited)")
 		signed      = flag.Bool("require-signed-commands", envOr("NEXUS_REQUIRE_SIGNED_COMMANDS", "") == "true", "reject prompt, approval and stop writes that are not signed by a registered device key")
+		setupToken  = flag.String("setup-token", envOr("NEXUS_SETUP_TOKEN", ""), "require this token for first-run setup")
+		trusted     = flag.String("trusted-proxies", envOr("NEXUS_TRUSTED_PROXIES", ""), "comma-separated IPs/CIDRs whose X-Forwarded-For header is honoured")
 		logLevel    = flag.String("log-level", envOr("NEXUS_LOG_LEVEL", "info"), "debug, info, warn or error")
 		healthcheck = flag.Bool("healthcheck", false, "probe the local /healthz endpoint and exit")
 		backup      = flag.String("backup", "", "write a consistent database snapshot to this file and exit")
@@ -65,6 +67,10 @@ func main() {
 	}
 
 	logger := newLogger(*logLevel)
+	if *setupToken != "" && len(*setupToken) < 16 {
+		logger.Error("NEXUS_SETUP_TOKEN must be at least 16 characters")
+		os.Exit(1)
+	}
 	if *dataDir == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
@@ -122,6 +128,8 @@ func main() {
 		MaxRunsPerUser:        *maxUser,
 		MaxRunsPerProject:     *maxProject,
 		RequireSignedCommands: *signed,
+		SetupToken:            *setupToken,
+		TrustedProxies:        splitList(*trusted),
 	}, store, logger)
 	srv.SetSigner(signer)
 	srv.SetAssets(web.Handler())
@@ -160,6 +168,16 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("hub stopped")
+}
+
+func splitList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func envOr(key, fallback string) string {

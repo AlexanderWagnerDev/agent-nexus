@@ -100,6 +100,7 @@ export function renderAuth(mode, error = '') {
       <form class="form" id="setup-form">
         <label class="label">${t('Username')}<input class="input" name="username" aria-label="${t('Username')}" autocomplete="username" minlength="3" maxlength="64" required></label>
         <label class="label">${t('Password')}<input class="input" name="password" aria-label="${t('Password')}" type="password" autocomplete="new-password" minlength="10" required></label>
+        ${state.setupTokenRequired ? `<label class="label">${t('Setup token')}<input class="input" name="setup_token" aria-label="${t('Setup token')}" autocomplete="off" required></label><p class="hint">${t('The hub operator must provide the setup token configured on the server.')}</p>` : ''}
         <button class="btn primary block" type="submit" id="auth-submit">${t('Create hub')}</button>
       </form>`, t('First-run setup'));
     document.getElementById('setup-form').addEventListener('submit', async (event) => {
@@ -111,6 +112,7 @@ export function renderAuth(mode, error = '') {
       try {
         await api('/setup', { method: 'POST', body: {
           username: form.get('username'), password: form.get('password'),
+          setup_token: form.get('setup_token') || '',
         }, allow401: true });
         state.me = await api('/me');
         state.hubName = state.me.hub_name || state.hubName;
