@@ -87,7 +87,7 @@ func (s *Server) handleStepUpPasskeyFinish(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleStepUpPassword(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	if !s.loginLimiter.allow(clientIP(r) + "|stepup|" + u.Username) {
+	if !s.loginLimiter.allow(s.clientIP(r) + "|stepup|" + u.Username) {
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests, "too many attempts; try again later")
 		return

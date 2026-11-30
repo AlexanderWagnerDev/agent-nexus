@@ -21,7 +21,17 @@ Edit `.env`:
 HUB_DOMAIN=nexus.example.com
 HUB_NAME=AgentNexus
 NEXUS_TAG=latest
+NEXUS_SETUP_TOKEN=<output of: openssl rand -hex 32>
 ```
+
+`NEXUS_SETUP_TOKEN` (at least 16 characters) is needed for the *first* start of
+a fresh internet-facing deployment. The setup form asks for it, so a caller who
+reaches the public port before you cannot claim the owner account. Without a
+token the hub accepts setup only from loopback, which a Docker/Caddy deployment
+does not reach. Once the owner account exists the hub ignores the token, so an
+existing deployment can leave it empty.
+`NEXUS_TRUSTED_PROXIES` (default `172.16.0.0/12`) lists the proxy addresses
+whose `X-Forwarded-For` header is honoured. Loopback is always trusted.
 
 Point the DNS record for `HUB_DOMAIN` at the server, open TCP 80/443, then:
 
@@ -46,7 +56,9 @@ Two complete stacks are provided:
 
 1. Portainer -> Stacks -> Add stack.
 2. Paste the matching file.
-3. Set `HUB_DOMAIN`, `NEXUS_TAG` and, for the proxy variant, `PROXY_NETWORK`.
+3. Set `HUB_DOMAIN`, `NEXUS_TAG`, `NEXUS_SETUP_TOKEN`, and for the proxy
+   variant `PROXY_NETWORK`. Set `NEXUS_TRUSTED_PROXIES` to the proxy network
+   when the default does not match your deployment.
 4. Deploy. For the port variant, point the proxy at
    `http://<docker-host>:8787` with **WebSockets Support** enabled. For the
    proxy variant, use `http://agentnexus-hub:8080`.
@@ -59,8 +71,8 @@ bridge (`agentnexus-net`). IPv6 requires the Docker daemon to have IPv6
 enabled; adjust or remove the IPv6 `ipam` entry if your engine does not.
 
 The stack includes WUD labels. `latest` follows the newest stable release,
-`alpha` tracks `main`, `sha-<short>` pins a commit and `v0.1.22` (or `0.1.22`)
-pins the current release (`v0.1.21`/`0.1.21` the previous stable release, `v0.1.20`/`0.1.20`, `v0.1.18`/`0.1.18`, `v0.1.17`/`0.1.17`, `v0.1.16`/`0.1.16`, `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`, `v0.1.13`/`0.1.13`, `v0.1.12`/`0.1.12`, `v0.1.11`/`0.1.11`,
+`alpha` tracks `main`, `sha-<short>` pins a commit and `v0.1.23` (or `0.1.23`)
+pins the current release (`v0.1.22`/`0.1.22` the previous stable release, `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`, `v0.1.18`/`0.1.18`, `v0.1.17`/`0.1.17`, `v0.1.16`/`0.1.16`, `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`, `v0.1.13`/`0.1.13`, `v0.1.12`/`0.1.12`, `v0.1.11`/`0.1.11`,
 `v0.1.10`/`0.1.10`, `v0.1.9`/`0.1.9`, `v0.1.8`/`0.1.8`, `v0.1.6`/`0.1.6`, `v0.1.5`/`0.1.5`, `v0.1.4`/`0.1.4`, `v0.1.3`/`0.1.3`, `v0.1.2`/`0.1.2`, `v0.1.1`/`0.1.1` and
 `v0.1.0`/`0.1.0` the earlier ones; `v0.1.7` was withdrawn). Digest watching is enabled by default so WUD notices
 new `latest` and `alpha` builds; set `WUD_WATCH_DIGEST=false` when you pin a

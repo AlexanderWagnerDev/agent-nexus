@@ -18,6 +18,12 @@ services:
       NEXUS_HUB_NAME: "${HUB_NAME:-AgentNexus}"
       NEXUS_METRICS: "${NEXUS_METRICS:-false}"
       NEXUS_METRICS_TOKEN: "${NEXUS_METRICS_TOKEN:-}"
+      # Only needed for a fresh public deployment: without a token the hub
+      # accepts first-run setup from loopback only. An existing hub ignores it.
+      NEXUS_SETUP_TOKEN: "${NEXUS_SETUP_TOKEN:-}"
+      # Only the TLS proxy may supply X-Forwarded-For. Loopback is always
+      # trusted; narrow this to the proxy network in your deployment.
+      NEXUS_TRUSTED_PROXIES: "${NEXUS_TRUSTED_PROXIES:-172.16.0.0/12}"
     volumes:
       - nexus-data:/data
     expose:

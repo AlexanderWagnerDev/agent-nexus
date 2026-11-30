@@ -90,10 +90,10 @@ func (d *Daemon) startACPStructured(parent context.Context, spec protocol.RunSpe
 		sessionKey = spec.Agent + ":fork:" + randomRunKey()
 	}
 	d.runMu.Lock()
-	reserved := d.reserveRunLocked(sessionKey, spec.RunID)
+	reserveErr := d.reserveRunLocked(sessionKey, spec.RunID)
 	d.runMu.Unlock()
-	if !reserved {
-		fail("session is already active in another run on this host")
+	if reserveErr != nil {
+		fail(reserveErr.Error())
 		return
 	}
 	defer func() {
@@ -101,6 +101,10 @@ func (d *Daemon) startACPStructured(parent context.Context, spec protocol.RunSpe
 		d.releaseRunLocked(sessionKey, spec.RunID)
 		d.runMu.Unlock()
 	}()
+	if !d.afterReserve() {
+		fail(errRunMaintenance.Error())
+		return
+	}
 
 	parts := splitCommandLine(command)
 	if len(parts) == 0 {

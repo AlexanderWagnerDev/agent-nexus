@@ -74,6 +74,7 @@ async function boot() {
   try {
     const status = await api('/setup/status', { allow401: true });
     state.setupRequired = status.setup_required;
+    state.setupTokenRequired = Boolean(status.setup_token_required);
     state.hubName = status.hub_name || state.hubName;
     state.version = status.version || state.version;
     if (status.setup_required) return renderAuth('setup');

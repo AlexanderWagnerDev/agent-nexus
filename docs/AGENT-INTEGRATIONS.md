@@ -126,7 +126,7 @@ vendor documentation above:
   cost. The hub stores only these numeric fields. No token counts or prices are
   estimated, non-USD ACP costs are not converted, and runs without a report are
   shown as unavailable.
-- **Test coverage:** Claude JSONL, Codex rollout, OpenCode v2, Command Code JSONL and policy/concurrency guards have unit tests. Real Codex CLI 0.156.1, OpenCode 2.2.7 and Command Code 1.89.1 stores were exercised on Windows 11; real Claude and Gemini sessions were not available (neither CLI is installed). Linux and macOS are covered by CI
+- **Test coverage:** Claude JSONL, Codex rollout, OpenCode v2, Command Code JSONL, Kimi Code wire, DeepSeek Harness zstd JSONL and policy/concurrency guards have unit tests. Real Codex CLI 0.156.1, OpenCode 2.2.7, Command Code 1.89.1 and a DeepSeek Harness `~/.dsh` store were exercised on Windows 11; real Claude, Gemini and Kimi Code sessions were not available (the CLIs are not installed). Linux and macOS are covered by CI
   build/tests only.
 
 
@@ -141,6 +141,8 @@ vendor documentation above:
 | Claude Code | `CLAUDE_CONFIG_DIR` (moves `projects/`, `jobs/`, daemon state), `CLAUDE_CODE_PROJECT_DIR_NAME` (only together with `CLAUDE_CONFIG_DIR`) ✅ |
 | Codex CLI | `CODEX_HOME` ✅ (default `~/.codex` ⚠️ — confirm in SP-2) |
 | OpenCode | `OPENCODE_DB` ✅; global paths via `opencode debug paths` ✅ |
+| Kimi Code | `KIMI_CODE_HOME` (default `~/.kimi-code`) ✅ |
+| DeepSeek Harness | `DSH_HOME` (default `~/.dsh`) ✅ |
 | Gemini CLI | ❓ (to be determined in WP-6.1) |
 
 Users can configure additional config directories per agent in the host policy (e.g. several `CLAUDE_CONFIG_DIR` profiles).
@@ -437,12 +439,27 @@ Generic adapter behavior:
 - Structured: no ACP server mode is documented; terminal mode only.
 - Implementation status: the format is documented by the installed package (`docs/session-format.md`) and is fixture-tested. No pi session existed on the test machine.
 
+### 8.7 Kimi Code CLI
+
+- Storage: `$KIMI_CODE_HOME/sessions/<workspace>/<session-id>/` with `state.json` (title, `lastPrompt`, timestamps) and `agents/main/wire.jsonl`, the append-only agent journal. `agents/<subagent>/wire.jsonl` belongs to subagents and is not exposed as a session. `session_index.jsonl` carries `sessionId`, `sessionDir`, `workDir` and `projectRoot`.
+- Wire records: a `metadata` header, `config.update` (working directory), `context.append_message` with assembled `{role, content[], toolCalls[]}` messages, `context.append_loop_event` for streaming parts and tool calls, `context.apply_compaction`, and `turn.prompt`. The reader uses the assembled messages and folds loop events only for journals that never wrote one.
+- Resume/new: `kimi --session <id>`, `kimi`. Fork is TUI-only (`/fork`); the CLI has no documented terminal fork flag.
+- Structured: `kimi acp` through the generic ACP driver. The legacy Python Kimi CLI is archived; only the current `kimi` binary is detected.
+- Implementation status: formats come from the public source and its session fixtures; discovery, transcript and search are fixture-tested. The CLI was not installed in the test environment.
+
+### 8.8 DeepSeek Harness
+
+- Storage: `$DSH_HOME/sessions/<workspace>/<session-id>/session.<version>.jsonl.zstd`, Zstandard-framed JSONL with an immutable `session` header (id, `createdAt`, `cwd`, `isSeeded`) followed by `user/message`, `assistant/message`, `tool/result`, `session/title`, `working-directory/change` and settings events. `storages/session_projcache/sessions/<id>.json` holds the projection cache (title, working directory, creation time) and `storages/workspace.json` maps workspace titles to session ids.
+- Native continuation: Harness has no documented terminal resume command. Sessions continue through the Web UI (`dsh web`) or the ACP profile, so the adapter advertises discovery and transcript but no terminal mode.
+- Structured: `dsh --profile acp` through the generic ACP driver; the daemon builds this command from the detected `dsh` binary. Discovery and transcript read the store directly and never launch the agent.
+- Implementation status: discovery, transcript and search were exercised against a real `~/.dsh` store on Windows 11. The ACP profile and structured runs are documented but not real-tested. Harness is a developer preview and its session format may change.
+
 ## 9. Support tiers
 
 | Tier | Agents | Guarantees |
 | --- | --- | --- |
 | **Tier 1** | Claude Code, Codex CLI, OpenCode | Discovery, transcript, terminal resume/new/fork, structured mode, approvals, live state; contract tests on every PR and nightly; supported version ranges published. |
-| **Tier 2** | Gemini CLI, Cursor, Devin CLI/Desktop, Grok CLI, Qwen Code, GitHub Copilot CLI, pi, selected ACP agents (decided in Q-04) | Discovery where the agent allows it, terminal resume, ACP structured mode where the CLI exposes it; adapter unit/fixture tests, nightly contract tests where available. |
+| **Tier 2** | Gemini CLI, Cursor, Devin CLI/Desktop, Grok CLI, Qwen Code, Kimi Code, DeepSeek Harness, GitHub Copilot CLI, pi, selected ACP agents (decided in Q-04) | Discovery where the agent allows it, terminal resume, ACP structured mode where the CLI exposes it; adapter unit/fixture tests, nightly contract tests where available. |
 | **Tier 3** | Any ACP agent or custom command | Best effort, capability-driven, no contract tests by the project. |
 
 ## 10. Concurrency and "active elsewhere" detection

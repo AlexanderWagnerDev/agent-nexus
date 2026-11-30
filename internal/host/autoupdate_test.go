@@ -295,13 +295,17 @@ func TestTarExtractionFindsBinaryAndIgnoresSymlinks(t *testing.T) {
 }
 
 func TestUpdateGateRejectsNewRuns(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
 	d := silentDaemon(echoTestAdapter{})
 	d.updating.Store(true)
-	if d.reserveRunLocked("echo:new:test", "run-1") {
+	if err := d.reserveRunLocked("echo:new:test", "run-1"); err == nil {
 		t.Fatal("a new run was reserved while an update was installing")
 	}
 	d.updating.Store(false)
-	if !d.reserveRunLocked("echo:new:test", "run-1") {
+	if err := d.reserveRunLocked("echo:new:test", "run-1"); err != nil {
 		t.Fatal("run reservation stayed blocked after the update")
 	}
 }

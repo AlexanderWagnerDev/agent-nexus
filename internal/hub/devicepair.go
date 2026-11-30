@@ -53,7 +53,7 @@ type devicePairRequest struct {
 }
 
 func (s *Server) handleDevicePair(w http.ResponseWriter, r *http.Request) {
-	if !s.pairLimiter.allow("device-pair|" + clientIP(r)) {
+	if !s.pairLimiter.allow("device-pair|" + s.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "too many pairing attempts")
 		return
 	}

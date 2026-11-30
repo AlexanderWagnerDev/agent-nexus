@@ -82,6 +82,36 @@ async function run() {
     const page = await desktop.newPage();
     await login(page);
 
+    // A credential response that arrives after sign-out must not open a modal
+    // over the login screen. Hold the pairing request, sign out, then release.
+    let releasePairing;
+    let pairingStarted;
+    const pairingGate = new Promise((resolve) => { releasePairing = resolve; });
+    const pairingRequest = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('pairing request was not issued')), 5000);
+      pairingStarted = () => { clearTimeout(timer); resolve(); };
+    });
+    await page.route('**/api/v1/devices/pairing', async (route) => {
+      pairingStarted();
+      await pairingGate;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ qr: 'data:image/png;base64,', url: 'https://example.invalid/PAIRING-SECRET' }),
+      });
+    });
+    await page.goto(`${baseURL}/#/devices`, { waitUntil: 'networkidle' });
+    await page.click('#pair-device');
+    await pairingRequest;
+    await page.click('#logout');
+    await page.waitForSelector('#login-form');
+    releasePairing();
+    await page.waitForTimeout(500);
+    assert((await page.locator('.modal').count()) === 0, 'delayed pairing response opened a modal after sign-out');
+    assert(!(await page.locator('body').innerText()).includes('PAIRING-SECRET'), 'pairing credential reached the login screen');
+    await page.unroute('**/api/v1/devices/pairing');
+    await login(page);
+
     await page.goto(`${baseURL}/#/settings`, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-theme-choice=dark]');
     await page.click('[data-theme-choice=dark]');

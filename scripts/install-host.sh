@@ -133,7 +133,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap '[ -x "$tmp/nexusd" ] && "$tmp/nexusd" maintenance off >/dev/null 2>&1; rm -rf "$tmp"' EXIT
 
 download() {
   # The GitHub token is passed through a curl config on stdin so it never
@@ -315,6 +315,13 @@ case "$client_version_output" in
 esac
 
 mkdir -p "$dest_dir"
+# Gate new runs before reading the snapshot: the daemon checks this lock under
+# its run mutex, so a run that starts in the window either appears in the
+# status below or is rejected by the daemon.
+if ! "$tmp/nexusd" maintenance on --pid $$ >/dev/null; then
+  echo "cannot create the install gate; refusing to replace the daemon" >&2
+  exit 1
+fi
 active_runs=0
 status_json="$("$tmp/nexusd" status --json 2>/dev/null || true)"
 if [ -n "$status_json" ]; then
@@ -350,6 +357,8 @@ if ! install -m 0755 "$tmp/nexus" "$cli"; then
   exit 1
 fi
 echo "Installed $dest and $cli"
+# The binary replacement is done; let the restarted daemon accept runs again.
+"$dest" maintenance off >/dev/null 2>&1 || true
 
 if [ -n "$CODE" ]; then
   if ! "$dest" pair --hub "$HUB" --code "$CODE" --name "$NAME"; then

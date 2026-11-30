@@ -154,6 +154,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 .agent-glyph[data-agent="copilot"] { --glyph: #9aa3af; }
 .agent-glyph[data-agent="grok"] { --glyph: #d6d6d6; }
 .agent-glyph[data-agent="qwen"] { --glyph: #7f8cff; }
+.agent-glyph[data-agent="kimi"] { --glyph: #5aa9a2; }
+.agent-glyph[data-agent="dsh"] { --glyph: #4d6bfe; }
 .agent-glyph[data-agent="pi"] { --glyph: #d8b26a; }
 .agent-glyph[data-agent="goose"] { --glyph: #b08de0; }
 .agent-glyph[data-agent="devin"] { --glyph: #c9c2b6; }

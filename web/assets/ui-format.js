@@ -75,6 +75,8 @@ export const AGENTS = {
   copilot: { label: 'Copilot', short: 'CP' },
   grok: { label: 'Grok', short: 'GR' },
   qwen: { label: 'Qwen Code', short: 'QW' },
+  kimi: { label: 'Kimi Code', short: 'KM' },
+  dsh: { label: 'DeepSeek Harness', short: 'DS' },
   pi: { label: 'pi', short: 'PI' },
   goose: { label: 'Goose', short: 'GO' },
   devin: { label: 'Devin', short: 'DV' },

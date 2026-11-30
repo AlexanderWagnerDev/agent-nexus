@@ -143,6 +143,10 @@ func TestSessionConflictAcrossModes(t *testing.T) {
 }
 
 func TestReserveRunPreventsStartupRace(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
 	d := &Daemon{
 		runs:         map[string]*Run{},
 		structured:   map[string]*StructuredRun{},
@@ -151,14 +155,14 @@ func TestReserveRunPreventsStartupRace(t *testing.T) {
 		starting:     map[string]bool{},
 		startingRuns: map[string]bool{},
 	}
-	if !d.reserveRunLocked("codex:abc", "run1") {
+	if err := d.reserveRunLocked("codex:abc", "run1"); err != nil {
 		t.Fatal("first reservation was rejected")
 	}
-	if d.reserveRunLocked("codex:abc", "run2") {
+	if err := d.reserveRunLocked("codex:abc", "run2"); err == nil {
 		t.Fatal("second reservation for the same session was accepted")
 	}
 	d.releaseRunLocked("codex:abc", "run1")
-	if !d.reserveRunLocked("codex:abc", "run2") {
+	if err := d.reserveRunLocked("codex:abc", "run2"); err != nil {
 		t.Fatal("session was not released")
 	}
 }

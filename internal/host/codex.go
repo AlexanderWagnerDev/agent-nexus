@@ -365,7 +365,7 @@ func openSessionFile(path string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasSuffix(path, ".zst") {
+	if strings.HasSuffix(path, ".zst") || strings.HasSuffix(path, ".zstd") {
 		zr, err := zstd.NewReader(f)
 		if err != nil {
 			f.Close()

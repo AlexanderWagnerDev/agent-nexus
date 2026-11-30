@@ -35,8 +35,9 @@ type Server struct {
 	log    *slog.Logger
 	assets http.Handler
 
-	loginLimiter *rateLimiter
-	pairLimiter  *rateLimiter
+	loginLimiter   *rateLimiter
+	pairLimiter    *rateLimiter
+	trustedProxies *proxyTrust
 
 	mu       sync.RWMutex
 	hosts    map[string]*hostConn
@@ -102,12 +103,19 @@ func NewServer(cfg Config, store *Store, logger *slog.Logger) *Server {
 	if cfg.HubName == "" {
 		cfg.HubName = "AgentNexus"
 	}
+	trust, err := parseProxyTrust(cfg.TrustedProxies)
+	if err != nil {
+		// Fail closed: an invalid entry must not silently widen proxy trust.
+		logger.Warn("ignoring trusted proxy configuration", "error", err)
+		trust = nil
+	}
 	s := &Server{
 		cfg:                cfg,
 		store:              store,
 		log:                logger,
 		loginLimiter:       newRateLimiter(10, 5*time.Minute),
 		pairLimiter:        newRateLimiter(10, 10*time.Minute),
+		trustedProxies:     trust,
 		hosts:              map[string]*hostConn{},
 		clients:            map[*clientConn]struct{}{},
 		runs:               map[string]*runState{},
