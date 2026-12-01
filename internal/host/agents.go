@@ -182,6 +182,11 @@ func configuredAgentPath(spec agentSpec, overrides map[string]string) (string, b
 	if path == "" {
 		return "", false
 	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	path = absolute
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		return "", false
