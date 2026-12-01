@@ -309,7 +309,7 @@ func indexCmd(args []string) {
 	case "rebuild":
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
-		adapters := host.DetectAdapters(logger("warn"))
+		adapters := host.DetectAdapters(logger("warn"), cfg.AgentPaths)
 		fmt.Printf("rebuilding with %d adapter(s) ...\n", len(adapters))
 		if err := index.Rebuild(ctx, adapters, cfg.Policy, logger("warn")); err != nil {
 			fmt.Fprintln(os.Stderr, "rebuild failed:", err)

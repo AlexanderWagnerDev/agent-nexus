@@ -526,9 +526,27 @@ func commandFor(path string, args []string) (string, []string, error) {
 		}
 		return comspec, append([]string{"/D", "/S", "/C", path}, args...), nil
 	case ".ps1":
-		return "powershell.exe", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, args...), nil
+		return powerShellPath(), append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, args...), nil
 	}
 	return path, args, nil
+}
+
+// powerShellPath prefers PowerShell 7 and falls back to Windows PowerShell
+// 5.1. npm shims work with both; an agent shim may require 7.
+func powerShellPath() string {
+	if path, err := exec.LookPath("pwsh.exe"); err == nil {
+		return path
+	}
+	for _, base := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramW6432")} {
+		if base == "" {
+			continue
+		}
+		path := filepath.Join(base, "PowerShell", "7", "pwsh.exe")
+		if st, err := os.Stat(path); err == nil && !st.IsDir() {
+			return path
+		}
+	}
+	return "powershell.exe"
 }
 
 // cmdUnsafe finds the first argument cmd.exe would treat as a command

@@ -408,6 +408,10 @@ Generic adapter behavior:
 - Resume/new: `devin --resume <id>` and `devin`. No documented terminal fork command.
 - Structured: `devin acp`. The ACP `initialize` handshake (including `loadSession` and `session/list` capabilities) was verified against Devin CLI 3000.13.4.
 - Implementation status: the schema and ACP handshake were verified against the official binary, and the transcript reader is fixture-tested. A Devin Desktop session store is discovered without the CLI, but the agent then stays out of the new-session picker. No authenticated Devin session was available in the test environment, so terminal resume and structured runs are not real-tested.
+- Detection: the Windows installer and Devin Desktop do not always publish the
+  CLI on `PATH`. Discovery also checks `%LOCALAPPDATA%\Programs\devin`,
+  `%APPDATA%\devin`, `%LOCALAPPDATA%\devin` and `~/.devin/bin`; pin an unusual
+  location with `agent_paths.devin` in `nexusd.json`.
 
 ### 8.3 Grok CLI
 
@@ -427,7 +431,7 @@ Generic adapter behavior:
 ### 8.5 GitHub Copilot CLI
 
 - Storage: `$COPILOT_HOME/session-state/<session-id>/events.jsonl` (default `~/.copilot/`). The event schema is not published; the adapter keeps a tolerant reader that understands `session.start`/`session.resume`, `user.message`, `assistant.message`, `assistant.reasoning` and ignores `*.delta` events. Files only become readable once the CLI has written a session.
-- Detection: the VS Code installation also ships a binary named `copilot`. The CLI is only accepted when `copilot version` prints a Copilot version line, so the shim is ignored.
+- Detection: the VS Code installation also ships a binary named `copilot`. The CLI is only accepted when `copilot version` prints a Copilot version line, so the shim is ignored. WinGet (`GitHub.Copilot`) and npm global installs are found through the WinGet links, npm directories and `agent_paths.copilot`; `.ps1` shims run through PowerShell 7 or 5.1.
 - Resume/new: `copilot --resume=<id>`, `copilot`. No documented terminal fork command.
 - Structured: `copilot --acp` through the generic ACP driver.
 - Implementation status: path and flags come from the official CLI configuration and programmatic reference; the tolerant event reader is fixture-tested. Copilot CLI was not installed on the test machine.

@@ -188,6 +188,66 @@ func TestAgentSearchDirsIncludesPackageManagerDirs(t *testing.T) {
 	}
 }
 
+func TestConfiguredAgentPathPinsCliOutsideSearchDirs(t *testing.T) {
+	isolatePath(t)
+	dir := t.TempDir()
+	name := "copilot"
+	if runtime.GOOS == "windows" {
+		name += ".cmd"
+	}
+	writeFakeAgent(t, dir, strings.TrimSuffix(name, filepath.Ext(name)), "GitHub Copilot CLI 1.0.0")
+	path := filepath.Join(dir, name)
+	spec := agentSpec{name: "copilot", binary: "copilot", requireVersion: []string{"copilot"}, versionArgs: []string{"version"}}
+	got, ok := configuredAgentPath(spec, map[string]string{"copilot": `"` + path + `"`})
+	if !ok || got != path {
+		t.Fatalf("configuredAgentPath = %q, %v; want %q", got, ok, path)
+	}
+	if _, ok := configuredAgentPath(spec, map[string]string{"copilot": filepath.Join(dir, "missing.exe")}); ok {
+		t.Fatal("a missing configured path was accepted")
+	}
+}
+
+func TestFindAgentBinaryFindsPowerShellShim(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("PowerShell shims are a Windows install shape")
+	}
+	isolatePath(t)
+	dir := t.TempDir()
+	want := filepath.Join(dir, "opencode.ps1")
+	if err := os.WriteFile(want, []byte("# shim\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := findAgentBinary(agentSpec{name: "opencode", binary: "opencode"}, []string{dir})
+	if !ok || got != want {
+		t.Fatalf("findAgentBinary = %q, %v; want %q", got, ok, want)
+	}
+}
+
+func TestAgentSearchDirsIncludesWindowsInstallerLayouts(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows installer layout")
+	}
+	local := t.TempDir()
+	programFiles := t.TempDir()
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("ProgramFiles", programFiles)
+	packageBin := filepath.Join(local, "Microsoft", "WinGet", "Packages", "Vendor.App", "1.0", "bin")
+	if err := os.MkdirAll(packageBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dirs := agentSearchDirs()
+	for _, want := range []string{
+		filepath.Join(local, "Programs", "devin"),
+		filepath.Join(local, "devin"),
+		filepath.Join(local, "Microsoft", "WinGet", "Packages", "Vendor.App", "1.0"),
+		packageBin,
+	} {
+		if !sliceContains(dirs, want) {
+			t.Fatalf("install directory %q missing from the search path", want)
+		}
+	}
+}
+
 // isolatePath keeps LookPath from finding a real agent installed on the test
 // machine; version checks run through COMSPEC on Windows.
 func isolatePath(t *testing.T) {

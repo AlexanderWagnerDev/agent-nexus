@@ -96,6 +96,32 @@ terminal mode is unaffected. Set `"allow_untested_agent_versions": true` to
 keep structured mode on anyway; each use is written to the host audit log.
 Unknown or unparseable versions are warned about but not disabled.
 
+### Agent paths
+
+Discovery searches `PATH`, the per-user and machine registry `PATH` (so an agent installed
+after the logon task started is still found), npm/pnpm/Yarn/bun/Volta/mise
+directories, Scoop and Chocolatey shims, WinGet links and package folders,
+Windows `%LOCALAPPDATA%\Programs`, and the Devin install folders. `.cmd`,
+`.bat`, `.exe`, `.com` and `.ps1` launchers are accepted.
+
+When an agent lives elsewhere, pin it explicitly in `nexusd.json` and restart
+the daemon:
+
+```json
+{
+  "agent_paths": {
+    "copilot": "C:\\Users\\me\\AppData\\Local\\Programs\\copilot\\copilot.exe",
+    "devin": "C:\\Users\\me\\AppData\\Local\\Programs\\devin\\devin.exe"
+  }
+}
+```
+
+The key is the agent name (`copilot`, `devin`, `claude`, ...). A configured
+path wins when the file exists and passes the same identity check as PATH
+discovery; otherwise the daemon logs a warning and falls back to searching.
+`.cmd`/`.bat` shims run through `cmd.exe`; `.ps1` shims prefer PowerShell 7
+(`pwsh.exe`) and fall back to Windows PowerShell 5.1.
+
 ### Search index
 
 The daemon keeps a local SQLite FTS5 cache in

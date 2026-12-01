@@ -151,7 +151,7 @@ func Doctor(cfg Config, cfgErr error, out io.Writer) int {
 			issues++
 		}
 	}
-	adapters := DetectAdapters(discardLogger())
+	adapters := DetectAdapters(discardLogger(), cfg.AgentPaths)
 	if len(adapters) == 0 {
 		fmt.Fprintln(out, "agents:     none detected (claude, codex, opencode, commandcode, gemini, cursor, devin, grok, qwen, kimi, dsh, copilot, pi)")
 		issues++

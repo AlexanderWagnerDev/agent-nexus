@@ -15,6 +15,20 @@ func TestExpandRegistryPath(t *testing.T) {
 	}
 }
 
+func TestPathList(t *testing.T) {
+	t.Setenv("AGENTNEXUS_TEST_DIR", `C:\tools`)
+	got := pathList(`%AGENTNEXUS_TEST_DIR%\bin; ;"C:\Program Files\Devin";%AGENTNEXUS_NOT_SET_91f2%\bin`)
+	want := []string{`C:\tools\bin`, `C:\Program Files\Devin`, `%AGENTNEXUS_NOT_SET_91f2%\bin`}
+	if len(got) != len(want) {
+		t.Fatalf("pathList = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("pathList[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
 func TestMergeUserPath(t *testing.T) {
 	const dir = `C:\Users\me\AppData\Local\AgentNexus`
 	for name, tc := range map[string]struct {

@@ -9,3 +9,5 @@ func EnsureInstallDirOnPath() error {
 }
 
 func userPathDirs() []string { return nil }
+
+func machinePathDirs() []string { return nil }
