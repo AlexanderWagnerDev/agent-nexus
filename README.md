@@ -186,7 +186,7 @@ docker pull alexanderwagnerdev/agent-nexus:latest
 ```
 
 `latest` follows the newest stable release; `v0.1.24` and `0.1.24` pin this
-release; `v0.1.23`/`0.1.23` stays the previous stable release, and `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`,
+release; `v0.1.23`/`0.1.23` stays the previous stable release, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`,
 `v0.1.17`/`0.1.17`,
 `v0.1.16`/`0.1.16`,
 `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`,

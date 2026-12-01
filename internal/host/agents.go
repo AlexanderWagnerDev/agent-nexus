@@ -56,13 +56,13 @@ func DetectAdapters(logger *slog.Logger, configured ...map[string]string) []Adap
 	dirs := agentSearchDirs()
 	for _, spec := range agentSpecs {
 		path, ok := configuredAgentPath(spec, overrides)
+		if !ok && strings.TrimSpace(overrides[spec.name]) != "" {
+			logger.Warn("configured agent path is not usable", "agent", spec.name, "path", overrides[spec.name])
+		}
 		if !ok {
 			path, ok = findAgentBinary(spec, dirs)
 		}
 		if !ok {
-			if strings.TrimSpace(overrides[spec.name]) != "" {
-				logger.Warn("configured agent path is not usable", "agent", spec.name, "path", overrides[spec.name])
-			}
 			continue
 		}
 		// `dsh` is also the name of an unrelated distributed shell. DeepSeek
@@ -246,8 +246,16 @@ func agentSearchDirs() []string {
 				continue
 			}
 			for _, match := range matches {
-				if st, err := os.Stat(match); err == nil && st.IsDir() {
+				st, err := os.Stat(match)
+				if err != nil {
+					continue
+				}
+				// A portable WinGet package can place the executable directly
+				// in Packages/<package>; search its directory in that case.
+				if st.IsDir() {
 					add(match)
+				} else {
+					add(filepath.Dir(match))
 				}
 			}
 		}
