@@ -241,12 +241,20 @@ func TestAgentSearchDirsIncludesWindowsInstallerLayouts(t *testing.T) {
 	if err := os.MkdirAll(packageBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	portable := filepath.Join(local, "Microsoft", "WinGet", "Packages", "Portable.App")
+	if err := os.MkdirAll(portable, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(portable, "tool.exe"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	dirs := agentSearchDirs()
 	for _, want := range []string{
 		filepath.Join(local, "Programs", "devin"),
 		filepath.Join(local, "devin"),
 		filepath.Join(local, "Microsoft", "WinGet", "Packages", "Vendor.App", "1.0"),
 		packageBin,
+		portable,
 	} {
 		if !sliceContains(dirs, want) {
 			t.Fatalf("install directory %q missing from the search path", want)
