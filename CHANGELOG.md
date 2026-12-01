@@ -24,6 +24,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - PowerShell `.ps1` shims are accepted as agent launchers and run through
   `pwsh.exe` (PowerShell 7) when available, otherwise Windows PowerShell 5.1.
   `.cmd` and `.bat` shims keep using `cmd.exe`.
+- Relative `agent_paths` entries are stored as absolute paths, so a terminal
+  run in a project directory starts the same binary.
 
 ## [0.1.23] - 2026-11-30
 

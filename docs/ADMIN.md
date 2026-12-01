@@ -119,6 +119,8 @@ the daemon:
 The key is the agent name (`copilot`, `devin`, `claude`, ...). A configured
 path wins when the file exists and passes the same identity check as PATH
 discovery; otherwise the daemon logs a warning and falls back to searching.
+Relative entries are resolved against the daemon working directory and stored
+as absolute paths, so a run in another project still starts the same binary.
 `.cmd`/`.bat` shims run through `cmd.exe`; `.ps1` shims prefer PowerShell 7
 (`pwsh.exe`) and fall back to Windows PowerShell 5.1.
 

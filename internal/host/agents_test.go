@@ -205,6 +205,12 @@ func TestConfiguredAgentPathPinsCliOutsideSearchDirs(t *testing.T) {
 	if _, ok := configuredAgentPath(spec, map[string]string{"copilot": filepath.Join(dir, "missing.exe")}); ok {
 		t.Fatal("a missing configured path was accepted")
 	}
+	// A relative entry must survive a later change of the run directory.
+	t.Chdir(dir)
+	got, ok = configuredAgentPath(spec, map[string]string{"copilot": name})
+	if !ok || !filepath.IsAbs(got) || !strings.EqualFold(got, path) {
+		t.Fatalf("relative configuredAgentPath = %q, %v; want absolute %q", got, ok, path)
+	}
 }
 
 func TestFindAgentBinaryFindsPowerShellShim(t *testing.T) {
