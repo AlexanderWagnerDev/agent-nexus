@@ -69,6 +69,25 @@ func userPathDirs() []string {
 	if err != nil {
 		return nil
 	}
+	return pathList(value)
+}
+
+// machinePathDirs returns the machine-wide PATH from the registry, for the
+// same stale-environment reason as userPathDirs.
+func machinePathDirs() []string {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer key.Close()
+	value, _, err := key.GetStringValue("Path")
+	if err != nil {
+		return nil
+	}
+	return pathList(value)
+}
+
+func pathList(value string) []string {
 	var dirs []string
 	for _, entry := range strings.Split(expandRegistryPath(value), ";") {
 		if entry = strings.Trim(strings.TrimSpace(entry), `"`); entry != "" {

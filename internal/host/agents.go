@@ -44,14 +44,25 @@ var agentSpecs = []agentSpec{
 }
 
 // DetectAdapters returns one adapter per installed agent. Unknown agents are
-// ignored instead of failing the daemon.
-func DetectAdapters(logger *slog.Logger) []Adapter {
+// ignored instead of failing the daemon. An optional agent_paths map pins a
+// CLI that lives outside the usual install directories.
+func DetectAdapters(logger *slog.Logger, configured ...map[string]string) []Adapter {
+	var overrides map[string]string
+	if len(configured) > 0 {
+		overrides = configured[0]
+	}
 	var out []Adapter
 	detected := map[string]bool{}
 	dirs := agentSearchDirs()
 	for _, spec := range agentSpecs {
-		path, ok := findAgentBinary(spec, dirs)
+		path, ok := configuredAgentPath(spec, overrides)
 		if !ok {
+			path, ok = findAgentBinary(spec, dirs)
+		}
+		if !ok {
+			if strings.TrimSpace(overrides[spec.name]) != "" {
+				logger.Warn("configured agent path is not usable", "agent", spec.name, "path", overrides[spec.name])
+			}
 			continue
 		}
 		// `dsh` is also the name of an unrelated distributed shell. DeepSeek
@@ -161,6 +172,29 @@ func findAgentBinary(spec agentSpec, dirs []string) (string, bool) {
 	return "", false
 }
 
+// configuredAgentPath validates an explicit agent_paths entry. Quoting is
+// stripped so a path copied from PowerShell works unchanged.
+func configuredAgentPath(spec agentSpec, overrides map[string]string) (string, bool) {
+	if len(overrides) == 0 {
+		return "", false
+	}
+	path := strings.Trim(strings.TrimSpace(overrides[spec.name]), `"`)
+	if path == "" {
+		return "", false
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
+		return "", false
+	}
+	if !matchesAgentIdentity(spec, path) {
+		return "", false
+	}
+	return path, true
+}
+
 // matchesAgentIdentity verifies ambiguous binary names. It only runs when a
 // spec opts in, so unambiguous primary binaries cost no extra process.
 func matchesAgentIdentity(spec agentSpec, path string) bool {
@@ -219,6 +253,9 @@ func agentSearchDirs() []string {
 	for _, dir := range userPathDirs() {
 		add(dir)
 	}
+	for _, dir := range machinePathDirs() {
+		add(dir)
+	}
 	home, _ := os.UserHomeDir()
 	if home != "" {
 		for _, dir := range []string{
@@ -259,11 +296,37 @@ func agentSearchDirs() []string {
 		addEnv("LOCALAPPDATA", "Yarn", "bin")
 		addEnv("LOCALAPPDATA", "Volta", "bin")
 		addEnv("LOCALAPPDATA", "Microsoft", "WinGet", "Links")
+		addEnv("ProgramFiles", "WinGet", "Links")
 		addEnv("LOCALAPPDATA", "Microsoft", "WindowsApps")
 		addEnv("ProgramFiles", "nodejs")
 		addEnv("ProgramData", "chocolatey", "bin")
+		// Devin's Windows installer and Devin Desktop bundle their own CLI.
+		addEnv("LOCALAPPDATA", "Programs", "devin")
+		addEnv("LOCALAPPDATA", "Programs", "Devin")
+		addEnv("APPDATA", "devin")
+		addEnv("LOCALAPPDATA", "devin")
 		if home != "" {
 			add(filepath.Join(home, "scoop", "shims"))
+			add(filepath.Join(home, ".devin", "bin"))
+		}
+		// WinGet packages and per-user app installers that do not publish a
+		// link. Two levels cover "<Package>\<Version>\bin" and
+		// "<Vendor>\<App>\bin".
+		local := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+		programFiles := strings.TrimSpace(os.Getenv("ProgramFiles"))
+		if local != "" {
+			addGlobs(
+				filepath.Join(local, "Programs", "*"),
+				filepath.Join(local, "Programs", "*", "bin"),
+				filepath.Join(local, "Microsoft", "WinGet", "Packages", "*", "*"),
+				filepath.Join(local, "Microsoft", "WinGet", "Packages", "*", "*", "bin"),
+			)
+		}
+		if programFiles != "" {
+			addGlobs(
+				filepath.Join(programFiles, "WinGet", "Packages", "*", "*"),
+				filepath.Join(programFiles, "WinGet", "Packages", "*", "*", "bin"),
+			)
 		}
 	}
 	return dirs
@@ -273,7 +336,9 @@ func executableExtensions() []string {
 	if runtime.GOOS != "windows" {
 		return []string{""}
 	}
-	return []string{".exe", ".cmd", ".bat", ".com", ""}
+	// npm installs .cmd, .ps1 and an extensionless shell script; prefer the
+	// native launchers, then the PowerShell shim.
+	return []string{".exe", ".cmd", ".bat", ".com", ".ps1", ""}
 }
 
 func detectInfo(name, path string) (protocol.AgentInfo, error) {

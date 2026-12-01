@@ -95,7 +95,7 @@ func NewDaemon(cfg Config, logger *slog.Logger) *Daemon {
 		updateWake:   make(chan struct{}, 1),
 		versions:     map[string]string{},
 	}
-	list := DetectAdapters(logger)
+	list := DetectAdapters(logger, cfg.AgentPaths)
 	d.adapters.Store(&list)
 	name := strings.TrimSpace(cfg.HostName)
 	if name == "" {
@@ -694,7 +694,7 @@ func (d *Daemon) refreshAdapters() {
 		info, err := a.Detect(context.Background())
 		return err == nil && info.Path == ""
 	}
-	merged := mergeAdapters(current, DetectAdapters(discardLogger()), storeOnly)
+	merged := mergeAdapters(current, DetectAdapters(discardLogger(), d.cfg.AgentPaths), storeOnly)
 	if sameAdapters(current, merged) {
 		return
 	}
