@@ -6,6 +6,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-01
+
+### Added
+
+- `agent_paths` in `nexusd.json` pins an agent CLI to an explicit path when it
+  is installed outside the searched directories. Copilot and Devin installers
+  that do not publish to `PATH` can now be wired without changing the search
+  order.
+- Agent discovery reads the machine and user `PATH` from the registry, so a CLI
+  installed after the logon task started is found without restarting Windows.
+  It also searches WinGet links and package folders, `%LOCALAPPDATA%\Programs`,
+  Devin's Windows data folders and `.devin\bin`.
+
+### Changed
+
+- PowerShell `.ps1` shims are accepted as agent launchers and run through
+  `pwsh.exe` (PowerShell 7) when available, otherwise Windows PowerShell 5.1.
+  `.cmd` and `.bat` shims keep using `cmd.exe`.
+
 ## [0.1.23] - 2026-11-30
 
 ### Added
