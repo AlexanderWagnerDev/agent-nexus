@@ -31,6 +31,9 @@ const mobilePrimary = new Set(['overview', 'projects', 'sessions', 'runs', 'host
 // the sidebar/notification reloads.
 let shellWsHandler = null;
 let sidebarTimer = null;
+// Sessions that are being written change on every discovery tick. Rendering
+// identical markup again makes the sidebar flicker, so keep the last result.
+let lastSidebarHtml = '';
 
 function mobileMoreDialog() {
   const secondary = navItems.filter(([, , , key]) => !mobilePrimary.has(key));
@@ -46,6 +49,7 @@ export function renderShell(active = 'overview') {
   const initials = (state.me?.username || '?').slice(0, 1).toUpperCase();
   const role = state.me?.role || 'member';
   const collapsed = storeGet('nexus-sidebar-collapsed', false);
+  lastSidebarHtml = '';
   app.className = '';
   app.innerHTML = `
     <div class="layout ${collapsed ? 'sidebar-collapsed' : ''} ${state.embed ? 'embed' : ''}" id="layout">
@@ -126,7 +130,7 @@ export function renderShell(active = 'overview') {
   shellWsHandler = (msg) => {
     if (msg.type === 'host.updated' || msg.type === 'sessions.changed' || msg.type === 'run.state' || msg.type === 'run.exit') {
       clearTimeout(sidebarTimer);
-      sidebarTimer = setTimeout(() => loadSidebar().catch(() => {}), 700);
+      sidebarTimer = setTimeout(() => loadSidebar().catch(() => {}), 1200);
     }
     if (msg.type === 'run.exit' || msg.type === 'run.error' || (msg.type === 'run.event' && msg.event?.type === 'approval.requested')) {
       setTimeout(() => loadNotifications().catch(() => {}), 500);
@@ -201,14 +205,21 @@ export async function loadSidebar() {
       </details>`;
     }).join('');
     const hostRows = [...hosts].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || a.name.localeCompare(b.name)).slice(0, 5).map((h) => `<a class="side-row" href="#/hosts/${encodeURIComponent(h.id)}" title="${esc(h.name)}"><span class="side-state ${h.status === 'online' ? 'online' : ''}"></span><span class="truncate">${h.favorite ? '★ ' : ''}${esc(h.name)}</span><span class="side-meta">${(h.agents || []).length}</span></a>`).join('');
-    box.innerHTML = `
+    const html = `
       ${active.length ? `<div class="side-section"><div class="side-head"><span>${t('Active now')}</span><span class="side-count">${active.length}</span></div>${active.map(sidebarSession).join('')}</div>` : ''}
       ${pinned.length ? `<div class="side-section"><div class="side-head"><span>${t('Pinned')}</span></div>${pinned.slice(0, 5).map(sidebarSession).join('')}</div>` : ''}
       <div class="side-section"><div class="side-head"><span>${t('Projects')}</span><a href="#/projects">${t('All')}</a></div>${projectGroups || `<div class="side-empty">${t('No projects discovered yet')}</div>`}</div>
       <div class="side-section"><div class="side-head"><span>${t('Recent')}</span>${has_more ? `<span class="side-count">${t('Latest')}</span>` : ''}</div>${recent.map(sidebarSession).join('') || `<div class="side-empty">${t('No sessions yet')}</div>`}</div>
       <div class="side-section"><div class="side-head"><span>${t('Hosts')}</span><a href="#/hosts">${t('Manage')}</a></div>${hostRows || `<div class="side-empty">${t('No hosts paired')}</div>`}</div>`;
+    if (html !== lastSidebarHtml) {
+      lastSidebarHtml = html;
+      box.innerHTML = html;
+    }
   } catch {
-    box.innerHTML = `<div class="side-empty">${t('Could not load workspace.')}</div>`;
+    if (lastSidebarHtml !== 'error') {
+      lastSidebarHtml = 'error';
+      box.innerHTML = `<div class="side-empty">${t('Could not load workspace.')}</div>`;
+    }
   }
 }
 
