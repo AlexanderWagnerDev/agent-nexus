@@ -31,12 +31,20 @@ func openCodeDBPath(bin string) string {
 	if p := os.Getenv("OPENCODE_DB"); p != "" {
 		return p
 	}
+	home, _ := os.UserHomeDir()
+	defaultDB := filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+	// The default store is what almost every install uses. Checking it first
+	// keeps discovery from launching the agent binary: on a desktop install
+	// that binary is the Electron app, which pops its window and forwards to
+	// the instance that is already running.
+	if st, err := os.Stat(defaultDB); err == nil && !st.IsDir() {
+		return defaultDB
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	name, args, err := commandFor(bin, []string{"debug", "paths"})
 	if err != nil {
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+		return defaultDB
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	hideProcessWindow(cmd)
@@ -49,8 +57,7 @@ func openCodeDBPath(bin string) string {
 			}
 		}
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+	return defaultDB
 }
 
 func (a *OpenCodeAdapter) Name() string { return "opencode" }
