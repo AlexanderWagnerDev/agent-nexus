@@ -212,16 +212,21 @@ func Doctor(cfg Config, cfgErr error, out io.Writer) int {
 	return issues
 }
 
-// ServiceAction installs, uninstalls or queries the per-user background
-// service. It intentionally never creates a root/SYSTEM service.
-func ServiceAction(action string) error {
+// ServiceAction installs, uninstalls or queries the background service. The
+// default is a per-user service; system installs a system-wide Linux unit that
+// runs as root, for hosts without systemd-logind or a user bus (for example an
+// LXC container entered without a login session).
+func ServiceAction(action string, system bool) error {
+	if system && runtime.GOOS != "linux" {
+		return fmt.Errorf("a system-wide service is not supported on %s", runtime.GOOS)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	switch runtime.GOOS {
 	case "linux":
-		return systemdService(action, exe)
+		return systemdService(action, exe, system)
 	case "darwin":
 		return launchdService(action, exe)
 	case "windows":
@@ -231,41 +236,97 @@ func ServiceAction(action string) error {
 	}
 }
 
-func systemdService(action, exe string) error {
-	home, _ := os.UserHomeDir()
-	unit := filepath.Join(home, ".config", "systemd", "user", "agentnexus.service")
-	switch action {
-	case "install":
-		if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
-			return err
-		}
-		content := fmt.Sprintf(`[Unit]
+const serviceUnitName = "agentnexus.service"
+
+const systemUnitPath = "/etc/systemd/system/" + serviceUnitName
+
+func userUnitPath() (string, bool) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", false
+	}
+	return filepath.Join(home, ".config", "systemd", "user", serviceUnitName), true
+}
+
+// linuxServiceIsSystem reports whether the Linux unit lives in /etc. It also
+// selects the systemctl scope for restarts and the update watchdog, so a
+// system-wide install keeps updating instead of reporting "not installed".
+func linuxServiceIsSystem() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	_, err := os.Stat(systemUnitPath)
+	return err == nil
+}
+
+func systemctlCmd(system bool, args ...string) error {
+	if system {
+		return runCmd("systemctl", args...)
+	}
+	return runCmd("systemctl", append([]string{"--user"}, args...)...)
+}
+
+func systemdUnitContent(home, exe, wantedBy string) string {
+	return fmt.Sprintf(`[Unit]
 Description=AgentNexus host daemon
 After=network-online.target
 
 [Service]
 Type=simple
 WorkingDirectory=%s
+Environment="HOME=%s"
 Environment="PATH=%s"
 ExecStart=%q run
 Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
-`, home, servicePath(home), exe)
-		if err := os.WriteFile(unit, []byte(content), 0o644); err != nil {
+WantedBy=%s
+`, home, home, servicePath(home), exe, wantedBy)
+}
+
+func systemdService(action, exe string, system bool) error {
+	// Uninstall and status act on whichever scope is actually installed.
+	if action != "install" && !system && linuxServiceIsSystem() {
+		system = true
+	}
+	home, _ := os.UserHomeDir()
+	unit, wantedBy := systemUnitPath, "multi-user.target"
+	if !system {
+		var ok bool
+		if unit, ok = userUnitPath(); !ok {
+			return errors.New("cannot determine the home directory for the per-user unit")
+		}
+		wantedBy = "default.target"
+	}
+	switch action {
+	case "install":
+		other := systemUnitPath
+		if system {
+			other, _ = userUnitPath()
+		}
+		if other != "" {
+			if _, err := os.Stat(other); err == nil {
+				return fmt.Errorf("%s already exists; run `nexusd service uninstall` first", other)
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
 			return err
 		}
-		if err := runCmd("systemctl", "--user", "daemon-reload"); err != nil {
+		if err := os.WriteFile(unit, []byte(systemdUnitContent(home, exe, wantedBy)), 0o644); err != nil {
 			return err
 		}
-		return runCmd("systemctl", "--user", "enable", "--now", "agentnexus.service")
+		if err := systemctlCmd(system, "daemon-reload"); err != nil {
+			return err
+		}
+		return systemctlCmd(system, "enable", "--now", serviceUnitName)
 	case "uninstall":
-		_ = runCmd("systemctl", "--user", "disable", "--now", "agentnexus.service")
-		return os.Remove(unit)
+		_ = systemctlCmd(system, "disable", "--now", serviceUnitName)
+		err := os.Remove(unit)
+		_ = systemctlCmd(system, "daemon-reload")
+		return err
 	case "status":
-		return runCmd("systemctl", "--user", "status", "agentnexus.service", "--no-pager")
+		return systemctlCmd(system, "status", serviceUnitName, "--no-pager")
 	}
 	return fmt.Errorf("unknown service action %q", action)
 }
