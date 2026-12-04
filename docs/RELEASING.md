@@ -1,7 +1,7 @@
 # Releasing
 
-AgentNexus **v0.1.25** is the current release (published 2026-12-04);
-**v0.1.24** was published on 2026-12-01, **v0.1.23** on 2026-11-30, **v0.1.22** on 2026-11-28, **v0.1.21** on 2026-11-28,
+AgentNexus **v0.1.26** is the current release (published 2026-12-04);
+**v0.1.25** was published on 2026-12-04, **v0.1.24** on 2026-12-01, **v0.1.23** on 2026-11-30, **v0.1.22** on 2026-11-28, **v0.1.21** on 2026-11-28,
 **v0.1.20** on 2026-11-28, **v0.1.19** on 2026-11-27,
 **v0.1.18** on 2026-11-25,
 **v0.1.17** on 2026-11-24,
@@ -38,7 +38,7 @@ require the maintainer's explicit approval.
 - Container builds on `main` publish `alpha` (moving) and `sha-<short>`
   (pinned) tags. Official releases use an explicit **Container** workflow
   dispatch with the `release_tag` input, which publishes the matching
-  `v0.1.25`, `0.1.25`, `0.1` and `alpha` tags; the `latest` tag additionally
+  `v0.1.26`, `0.1.26`, `0.1` and `alpha` tags; the `latest` tag additionally
   requires `publish_latest=true`. `alpha` keeps moving with `main` after the
   release.
 - The hub, daemon and terminal client report their version as `alpha` unless a
@@ -50,6 +50,7 @@ require the maintainer's explicit approval.
 
 | Version | Date | Artifacts |
 | --- | --- | --- |
+| [v0.1.26](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.26) | 2026-12-04 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.26`, `0.1.26`, `0.1`, `alpha`, `latest` (digest pending) |
 | [v0.1.25](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.25) | 2026-12-04 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.25`, `0.1.25`, `0.1`, `alpha`, `latest` (digest `sha256:28a6f3d89e7dc36b7b0c11b6749f6109ea669de015bafb8d82c11db539c74a2c`) |
 | [v0.1.24](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.24) | 2026-12-01 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.24`, `0.1.24`, `0.1`, `alpha`, `latest` (digest `sha256:7ddfcf652dcb959cc4337a2fd6b9ef92dfdd9dc59f7d68b4cd44987b766f0e71`) |
 | [v0.1.23](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.23) | 2026-11-30 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.23`, `0.1.23`, `0.1`, `alpha`, `latest` (digest `sha256:0efe2445b76bfd438053d56095988dc640b65d92da7cde0932aa90bece9bb0dc`) |
@@ -79,7 +80,7 @@ require the maintainer's explicit approval.
 > **Withdrawn:** `v0.1.7` was published briefly on 2026-11-16 and removed the
 > same day. Its Windows task started `nexusd.exe run --hidden`, but
 > `GetConsoleWindow` was loaded from the wrong DLL and the daemon panicked.
-> Its GitHub release and tag were removed; do not pin it. Use `v0.1.25`.
+> Its GitHub release and tag were removed; do not pin it. Use `v0.1.26`.
 > Container tags produced from that build may still exist in the registries.
 
 ## Release decision
@@ -97,7 +98,7 @@ accurately without turning optional testing into release blockers.
 ## Manual release procedure (only after approval)
 
 1. Run **Release** from `main` with the approved tag, for example
-   `gh workflow run release.yml --ref main -f tag=v0.1.25`, and approve the
+   `gh workflow run release.yml --ref main -f tag=v0.1.26`, and approve the
    run. The guard job validates the tag, creates and pushes the annotated tag
    at the dispatched `main` commit, then starts the workflow from that tag.
    The first run ends without publishing; the tag-started run builds and
@@ -117,8 +118,8 @@ accurately without turning optional testing into release blockers.
    back to SHA-256 only, but that skips the signature check. The post-install
    checksum-only options configure future auto-updates and do not bypass an
    install-time cosign failure.
-4. Then run **Container** with `release_tag=v0.1.25` and `publish_latest=true`
-   for a stable release. The dispatch publishes `v0.1.25`, `0.1.25`, `0.1`,
+4. Then run **Container** with `release_tag=v0.1.26` and `publish_latest=true`
+   for a stable release. The dispatch publishes `v0.1.26`, `0.1.26`, `0.1`,
    `alpha` and `latest`; without `publish_latest` it publishes the first four.
    Dispatch it from `main` or from the tag; when `release_tag` is set the
    workflow checks out that tag before building, so a newer `main` does not
@@ -149,6 +150,6 @@ workflow logs. At the time of the cleanup:
 
 ## Versioning
 
-The first approved version was `v0.1.0`; the current release is `v0.1.25`.
+The first approved version was `v0.1.0`; the current release is `v0.1.26`.
 Builds without a release tag are identified by commit SHA. Do not infer or
 promise a later version number from this document.
