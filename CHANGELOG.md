@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-04
+
 ### Added
 
 - `nexusd service install --system` installs a system-wide systemd unit on
@@ -15,6 +17,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   across upgrades. Update restarts, the update watchdog and `service
   status|uninstall` detect the installed scope, so a system-wide host updates
   like a per-user one. Only one scope may exist at a time.
+
+### Fixed
+
+- OpenCode discovery no longer launches the agent binary to find its database.
+  It uses the default store when that exists, so a desktop install whose agent
+  path points at the Electron app no longer opens and focuses the app window on
+  every inventory refresh. `XDG_DATA_HOME` and `OPENCODE_DB` still select a
+  custom store.
+- A system unit carries `XDG_CONFIG_HOME` and `NEXUSD_CONFIG` from install
+  time, finds per-user units outside `/home` through `/etc/passwd`, and
+  refuses to create a second daemon for another account.
 
 ## [0.1.24] - 2026-12-01
 
