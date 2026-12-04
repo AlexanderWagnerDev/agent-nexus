@@ -187,3 +187,22 @@ func TestOpenCodeV2(t *testing.T) {
 		t.Fatalf("tool message not parsed: %+v", tr.Messages[3])
 	}
 }
+
+func TestOpenCodeDBPathPrefersDefaultStoreWithoutProbing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OPENCODE_DB", "")
+	want := filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A binary that cannot be started proves the default store short-circuits
+	// the `debug paths` probe.
+	if got := openCodeDBPath("definitely-not-a-real-opencode-binary"); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
