@@ -266,7 +266,38 @@ func systemctlCmd(system bool, args ...string) error {
 	return runCmd("systemctl", append([]string{"--user"}, args...)...)
 }
 
-func systemdUnitContent(home, exe, wantedBy string) string {
+// existingUserUnits lists user-scope units that would start a second daemon
+// next to a system unit. systemd has no cross-user query, so this scans the
+// conventional home layout. shortcut: an account with its home outside /home is
+// not found; revisit if hosts move user homes.
+func existingUserUnits() []string {
+	units, _ := filepath.Glob("/home/*/.config/systemd/user/" + serviceUnitName)
+	if unit, ok := userUnitPath(); ok {
+		if _, err := os.Stat(unit); err == nil {
+			units = append(units, unit)
+		}
+	}
+	return units
+}
+
+func systemdEnvLine(name, value string) string {
+	value = strings.ReplaceAll(value, `\`, `\\`)
+	value = strings.ReplaceAll(value, `"`, `\"`)
+	return fmt.Sprintf("Environment=\"%s=%s\"\n", name, value)
+}
+
+// systemdUnitContent renders the unit. A system unit has no login session, so
+// config overrides set at install time must be carried by the unit; otherwise
+// the daemon resolves a different config directory than the installer.
+func systemdUnitContent(home, exe, wantedBy string, system bool) string {
+	env := systemdEnvLine("HOME", home) + systemdEnvLine("PATH", servicePath(home))
+	if system {
+		for _, name := range []string{"XDG_CONFIG_HOME", "NEXUSD_CONFIG"} {
+			if value := os.Getenv(name); value != "" {
+				env += systemdEnvLine(name, value)
+			}
+		}
+	}
 	return fmt.Sprintf(`[Unit]
 Description=AgentNexus host daemon
 After=network-online.target
@@ -274,15 +305,13 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%s
-Environment="HOME=%s"
-Environment="PATH=%s"
-ExecStart=%q run
+%sExecStart=%q run
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=%s
-`, home, home, servicePath(home), exe, wantedBy)
+`, home, env, exe, wantedBy)
 }
 
 func systemdService(action, exe string, system bool) error {
@@ -301,19 +330,17 @@ func systemdService(action, exe string, system bool) error {
 	}
 	switch action {
 	case "install":
-		other := systemUnitPath
 		if system {
-			other, _ = userUnitPath()
-		}
-		if other != "" {
-			if _, err := os.Stat(other); err == nil {
-				return fmt.Errorf("%s already exists; run `nexusd service uninstall` first", other)
+			if units := existingUserUnits(); len(units) > 0 {
+				return fmt.Errorf("%s already exists; uninstall that per-user unit first", units[0])
 			}
+		} else if _, err := os.Stat(systemUnitPath); err == nil {
+			return fmt.Errorf("%s already exists; run `nexusd service uninstall --system` first", systemUnitPath)
 		}
 		if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(unit, []byte(systemdUnitContent(home, exe, wantedBy)), 0o644); err != nil {
+		if err := os.WriteFile(unit, []byte(systemdUnitContent(home, exe, wantedBy, system)), 0o644); err != nil {
 			return err
 		}
 		if err := systemctlCmd(system, "daemon-reload"); err != nil {
