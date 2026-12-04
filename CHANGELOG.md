@@ -6,7 +6,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.26] - 2026-12-04
+## [0.1.26] - 2026-12-05
 
 ### Fixed
 
