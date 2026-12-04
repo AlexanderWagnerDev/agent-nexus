@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The hub no longer repaints the sidebar, the session list and the active-run
+  cards when a session delta contains nothing new. An agent that is writing its
+  transcript used to make the browser rebuild those views roughly once per
+  second, which showed up as flicker; a list refresh also no longer blanks the
+  rows or jumps back to the top.
+
 ## [0.1.25] - 2026-12-04
 
 ### Added

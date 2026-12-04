@@ -146,6 +146,7 @@ export async function pageSessions() {
   let lastEnd = -1;
   let scrollFrame = null;
   let pendingReset = false;
+  let pendingSoft = false;
   const project = params.get('project') || '';
 
   const list = document.getElementById('session-list');
@@ -270,10 +271,10 @@ export async function pageSessions() {
     load(true).catch((err) => toast(err.message, true));
   });
 
-  const load = async (reset = true) => {
+  const load = async (reset = true, soft = false) => {
     if (pageGen !== state.pageGen) return;
     if (loading) {
-      if (reset) pendingReset = true;
+      if (reset) { pendingReset = true; pendingSoft = soft; }
       return;
     }
     loading = true;
@@ -285,13 +286,20 @@ export async function pageSessions() {
       items = [];
       lastStart = -1;
       lastEnd = -1;
-      list.scrollTop = 0;
-      windowEl.innerHTML = '';
-      windowEl.style.transform = 'translateY(0)';
-      spacer.style.height = '0px';
-      sentinel.style.top = '0px';
+      // A soft refresh is triggered by session changes. Keep the rendered
+      // rows and the scroll position so the list does not blank out and jump
+      // to the top on every tick.
+      if (!soft) {
+        list.scrollTop = 0;
+        windowEl.innerHTML = '';
+        windowEl.style.transform = 'translateY(0)';
+        spacer.style.height = '0px';
+        sentinel.style.top = '0px';
+        updateCount();
+      }
+    } else {
+      updateCount();
     }
-    updateCount();
     try {
       const q = new URLSearchParams();
       const query = document.getElementById('filter-q').value.trim();
@@ -357,7 +365,9 @@ export async function pageSessions() {
       updateCount();
       if (pendingReset) {
         pendingReset = false;
-        setTimeout(() => load(true).catch((err) => toast(err.message, true)), 0);
+        const queuedSoft = pendingSoft;
+        pendingSoft = false;
+        setTimeout(() => load(true, queuedSoft).catch((err) => toast(err.message, true)), 0);
       }
     }
   };
@@ -372,7 +382,7 @@ export async function pageSessions() {
   observer.observe(sentinel);
 
   let filterTimer = null;
-  const schedule = () => { clearTimeout(filterTimer); filterTimer = setTimeout(() => load(true).catch((err) => toast(err.message, true)), 220); };
+  const schedule = (soft = false) => { clearTimeout(filterTimer); filterTimer = setTimeout(() => load(true, soft).catch((err) => toast(err.message, true)), soft ? 1200 : 220); };
   document.getElementById('filter-q').addEventListener('input', schedule);
   for (const id of ['filter-agent', 'filter-host', 'filter-state', 'filter-tag', 'filter-sort', 'filter-order']) document.getElementById(id).addEventListener('change', () => load(true).catch((err) => toast(err.message, true)));
   document.getElementById('filter-period').addEventListener('change', () => {
@@ -381,7 +391,7 @@ export async function pageSessions() {
     load(true).catch((err) => toast(err.message, true));
   });
   for (const id of ['filter-since', 'filter-until']) document.getElementById(id).addEventListener('change', () => load(true).catch((err) => toast(err.message, true)));
-  state.wsHandlers.add((msg) => { if (msg.type === 'sessions.changed') schedule(); });
+  state.wsHandlers.add((msg) => { if (msg.type === 'sessions.changed') schedule(true); });
   state.pageCleanup = () => {
     observer.disconnect();
     window.removeEventListener('resize', onResize);

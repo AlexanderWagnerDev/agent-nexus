@@ -26,20 +26,32 @@ export async function pageRuns() {
   let runs = [];
   let filter = 'all';
   let timer = null;
+  // Session deltas arrive continuously while an agent works. Keep the last
+  // markup so an identical render does not repaint the grid.
+  let lastSummary = '';
+  let lastGrid = '';
   const render = () => {
     const box = document.getElementById('runs-list');
     if (!box) return;
     const running = runs.filter((r) => r.state === 'running' || r.state === 'starting').length;
     const waiting = runs.filter((r) => r.state === 'waiting_for_input').length;
-    document.getElementById('run-summary').innerHTML = `
+    const summary = `
       <div><strong>${runs.length}</strong><span>${pluralNoun(runs.length, 'open run', 'open runs')}</span></div>
       <div><strong>${running}</strong><span>${t('working')}</span></div>
       <div><strong class="${waiting ? 'warn' : ''}">${waiting}</strong><span>${t('waiting for you')}</span></div>
       <div><strong>${new Set(runs.map((r) => r.host_id)).size}</strong><span>${pluralNoun(new Set(runs.map((r) => r.host_id)).size, 'host', 'hosts')}</span></div>`;
+    if (summary !== lastSummary) {
+      lastSummary = summary;
+      document.getElementById('run-summary').innerHTML = summary;
+    }
     document.getElementById('run-count').textContent = countLabel(runs.length, 'open run', 'open runs');
     const visible = runs.filter((r) => filter === 'all' || (filter === 'running' ? (r.state === 'running' || r.state === 'starting') : r.state === filter));
     if (!visible.length) {
-      box.innerHTML = `<div class="card empty"><strong>${runs.length ? t('No runs in this state') : t('No active runs')}</strong>${runs.length ? t('Choose another filter.') : t('Resume a native session or start a new agent on an online host.')}</div>`;
+      const html = `<div class="card empty"><strong>${runs.length ? t('No runs in this state') : t('No active runs')}</strong>${runs.length ? t('Choose another filter.') : t('Resume a native session or start a new agent on an online host.')}</div>`;
+      if (html !== lastGrid) {
+        lastGrid = html;
+        box.innerHTML = html;
+      }
       return;
     }
     const shared = new Map();
@@ -48,7 +60,7 @@ export async function pageRuns() {
       const key = `${r.host_id}|${cwdKey(r.cwd)}`;
       shared.set(key, (shared.get(key) || 0) + 1);
     }
-    box.innerHTML = `<div class="run-control-grid">${visible.map((run) => {
+    const html = `<div class="run-control-grid">${visible.map((run) => {
       const key = `${run.host_id}|${cwdKey(run.cwd)}`;
       return `<article class="run-control">
         <div class="run-control-head">${agentGlyph(run.agent)}${stateBadge(run.state)}<span class="run-elapsed">${fmtDuration(run.started_at)}</span></div>
@@ -62,6 +74,9 @@ export async function pageRuns() {
         </div>
       </article>`;
     }).join('')}</div>`;
+    if (html === lastGrid) return;
+    lastGrid = html;
+    box.innerHTML = html;
     box.querySelectorAll('[data-stop-run]').forEach((button) => button.addEventListener('click', async () => {
       try { await api(`/runs/${button.dataset.stopRun}/stop`, { method: 'POST' }); toast(t('Stopping run')); }
       catch (err) { toast(err.message, true); }
