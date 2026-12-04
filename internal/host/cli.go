@@ -267,12 +267,30 @@ func systemctlCmd(system bool, args ...string) error {
 }
 
 // existingUserUnits lists user-scope units that would start a second daemon
-// next to a system unit. systemd has no cross-user query, so this scans the
-// conventional home layout. shortcut: an account with its home outside /home is
-// not found; revisit if hosts move user homes.
+// next to a system unit. systemd has no cross-user query, so this reads the
+// accounts from /etc/passwd. shortcut: a user with a custom XDG_CONFIG_HOME
+// stores the unit elsewhere and is not found.
 func existingUserUnits() []string {
-	units, _ := filepath.Glob("/home/*/.config/systemd/user/" + serviceUnitName)
-	if unit, ok := userUnitPath(); ok {
+	data, err := os.ReadFile("/etc/passwd")
+	if err != nil {
+		return nil
+	}
+	var units []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Split(line, ":")
+		if len(fields) < 6 {
+			continue
+		}
+		home := fields[5]
+		if !filepath.IsAbs(home) {
+			continue
+		}
+		unit := filepath.Join(home, ".config", "systemd", "user", serviceUnitName)
+		if seen[unit] {
+			continue
+		}
+		seen[unit] = true
 		if _, err := os.Stat(unit); err == nil {
 			units = append(units, unit)
 		}
