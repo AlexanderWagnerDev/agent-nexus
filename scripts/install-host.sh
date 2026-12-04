@@ -17,6 +17,7 @@ HUB=""
 CODE=""
 NAME="$(hostname 2>/dev/null || echo host)"
 NO_SERVICE=0
+SYSTEM_SERVICE=0
 FORCE=0
 DEVELOPMENT=0
 REQUIRE_SIGNATURE=0
@@ -37,6 +38,8 @@ Usage: install-host.sh [--hub URL [--code CODE] [--name NAME]] [options]
   --development         Use the newest GitHub Actions development build
                         (requires an authenticated gh CLI; no release needed)
   --no-service          Install the binaries only; do not install the user service
+  --system              Install or keep a system-wide systemd unit (Linux, root);
+                        use on hosts without a user bus such as LXC containers
   --require-signature   Refuse to install when cosign is unavailable
   --allow-checksum-only Configure automatic updates to accept checksum-only
                         verification (weaker trust mode)
@@ -57,6 +60,7 @@ while [ $# -gt 0 ]; do
     --repo) REPO="$2"; shift 2 ;;
     --development) DEVELOPMENT=1; shift ;;
     --no-service) NO_SERVICE=1; shift ;;
+    --system) SYSTEM_SERVICE=1; shift ;;
     --require-signature) REQUIRE_SIGNATURE=1; shift ;;
     --allow-checksum-only) ALLOW_CHECKSUM_ONLY=1; shift ;;
     --force) FORCE=1; shift ;;
@@ -103,13 +107,25 @@ case "$(uname -m)" in
   *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
+# Keep an existing system-wide unit across upgrades. stop_service() removes the
+# unit before the new binary is installed, so without this an upgrade on a host
+# without a user bus would delete the unit and then fail to recreate it.
+if [ "$os" = "linux" ] && [ -f /etc/systemd/system/agentnexus.service ]; then
+  SYSTEM_SERVICE=1
+fi
+service_flag=""
+if [ "$SYSTEM_SERVICE" -eq 1 ]; then
+  service_flag="--system"
+fi
+
 dest_dir="${XDG_BIN_HOME:-$HOME/.local/bin}"
 dest="$dest_dir/nexusd"
 cli="$dest_dir/nexus"
 
 stop_service() {
   if [ -x "$dest" ]; then
-    "$dest" service uninstall >/dev/null 2>&1 || true
+    # service_flag is intentionally unquoted: it is empty or one flag.
+    "$dest" service uninstall $service_flag >/dev/null 2>&1 || true
   fi
 }
 
@@ -352,7 +368,7 @@ if [ -f "$dest" ]; then cp "$dest" "$dest.previous" || true; fi
 if [ -f "$cli" ]; then cp "$cli" "$cli.previous" || true; fi
 if ! install -m 0755 "$tmp/nexusd" "$dest"; then
   if [ -f "$dest.previous" ]; then install -m 0755 "$dest.previous" "$dest" || true; fi
-  if [ "$NO_SERVICE" -eq 0 ]; then "$dest" service install >/dev/null 2>&1 || true; fi
+  if [ "$NO_SERVICE" -eq 0 ]; then "$dest" service install $service_flag >/dev/null 2>&1 || true; fi
   echo "Binary replacement failed; the previous installation was restored." >&2
   exit 1
 fi
@@ -373,7 +389,7 @@ if [ -n "$CODE" ]; then
     if [ -f "$dest.previous" ]; then
       install -m 0755 "$dest.previous" "$dest"
       [ -f "$cli.previous" ] && install -m 0755 "$cli.previous" "$cli"
-      "$dest" service install >/dev/null 2>&1 || true
+      "$dest" service install $service_flag >/dev/null 2>&1 || true
       echo "Pairing failed; the previous installation was restored." >&2
     fi
     exit 1
@@ -393,11 +409,11 @@ if [ -n "$version" ] && [ "$version" != "development" ]; then
 fi
 
 if [ "$NO_SERVICE" -eq 0 ]; then
-  if ! "$dest" service install; then
+  if ! "$dest" service install $service_flag; then
     if [ -f "$dest.previous" ]; then
       install -m 0755 "$dest.previous" "$dest"
       [ -f "$cli.previous" ] && install -m 0755 "$cli.previous" "$cli"
-      "$dest" service install >/dev/null 2>&1 || true
+      "$dest" service install $service_flag >/dev/null 2>&1 || true
       echo "Service installation failed; the previous daemon was restored." >&2
     else
       echo "Service installation failed and no rollback binary was available." >&2

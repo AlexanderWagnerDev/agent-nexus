@@ -4,6 +4,7 @@ package host
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -19,14 +20,7 @@ func spawnDetachedWatchdog(exe string, args []string) error {
 	if runtime.GOOS == "linux" {
 		if path, err := exec.LookPath("systemd-run"); err == nil {
 			unit := fmt.Sprintf("agentnexus-update-verify-%d", time.Now().UnixNano())
-			runArgs := []string{"--collect", "--unit", unit, "--on-active=5s"}
-			// A system unit must spawn a system-scope timer; --user would use
-			// the user manager that does not exist on these hosts.
-			if !linuxServiceIsSystem() {
-				runArgs = append([]string{"--user"}, runArgs...)
-			}
-			runArgs = append(runArgs, exe)
-			runArgs = append(runArgs, args...)
+			runArgs := systemdRunArgs(linuxServiceIsSystem(), unit, exe, args)
 			cmd := exec.Command(path, runArgs...)
 			// Run, not Start: systemd-run reports "Failed to connect to bus"
 			// through its exit status, and a silently non-existent watchdog
@@ -39,6 +33,24 @@ func spawnDetachedWatchdog(exe string, args []string) error {
 	cmd := exec.Command(exe, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd.Start()
+}
+
+// systemdRunArgs builds the transient unit command. A system-scope unit inherits
+// no login environment, so the config-directory variables the watchdog needs to
+// read runtime status and write its result must be forwarded explicitly.
+func systemdRunArgs(system bool, unit, exe string, args []string) []string {
+	runArgs := []string{"--collect", "--unit", unit, "--on-active=5s"}
+	if system {
+		for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "NEXUSD_CONFIG"} {
+			if value := os.Getenv(name); value != "" {
+				runArgs = append(runArgs, "--setenv="+name+"="+value)
+			}
+		}
+	} else {
+		runArgs = append([]string{"--user"}, runArgs...)
+	}
+	runArgs = append(runArgs, exe)
+	return append(runArgs, args...)
 }
 
 func serviceNeedsRecovery() bool {

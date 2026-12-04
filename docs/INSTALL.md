@@ -196,8 +196,14 @@ entered with `pct enter`) cannot use the user unit. Install the system-wide unit
 instead, which runs as root:
 
 ```bash
+sudo ./scripts/install-host.sh --hub https://nexus.example.com --system
+# or, after an install without a service:
 sudo nexusd service install --system
 ```
+
+`--system` is remembered on later runs as long as
+`/etc/systemd/system/agentnexus.service` exists, so upgrades do not fall back to
+the user unit.
 
 Uninstall with `./scripts/install-host.sh --uninstall` (add
 `--purge-config` to remove the host config as well) or
