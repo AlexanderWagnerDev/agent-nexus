@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-12-04
+
 ### Fixed
 
 - The hub no longer repaints the sidebar, the session list and the active-run
