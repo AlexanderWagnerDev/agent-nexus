@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -193,6 +194,7 @@ func TestOpenCodeDBPathPrefersDefaultStoreWithoutProbing(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("OPENCODE_DB", "")
+	t.Setenv("XDG_DATA_HOME", "")
 	want := filepath.Join(home, ".local", "share", "opencode", "opencode.db")
 	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
 		t.Fatal(err)
@@ -200,9 +202,73 @@ func TestOpenCodeDBPathPrefersDefaultStoreWithoutProbing(t *testing.T) {
 	if err := os.WriteFile(want, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// A binary that cannot be started proves the default store short-circuits
-	// the `debug paths` probe.
-	if got := openCodeDBPath("definitely-not-a-real-opencode-binary"); got != want {
+	marker := filepath.Join(t.TempDir(), "probed")
+	stub := probeStub(t, marker, filepath.Join(t.TempDir(), "custom.db"))
+	if got := openCodeDBPath(stub); got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("probe binary ran although the default store exists")
+	}
+}
+
+func TestOpenCodeDBPathProbesCustomStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OPENCODE_DB", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	marker := filepath.Join(t.TempDir(), "probed")
+	custom := filepath.Join(t.TempDir(), "custom.db")
+	stub := probeStub(t, marker, custom)
+	if got := openCodeDBPath(stub); got != custom {
+		t.Fatalf("got %q, want %q", got, custom)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("probe binary did not run")
+	}
+}
+
+// probeStub writes an executable that records its run and reports dbPath, so a
+// test can tell "short-circuited" from "probed and fell back".
+func probeStub(t *testing.T, marker, dbPath string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		path := filepath.Join(t.TempDir(), "probe.cmd")
+		body := "@echo off\r\ntype nul > \"" + marker + "\"\r\necho db " + dbPath + "\r\n"
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	path := filepath.Join(t.TempDir(), "probe.sh")
+	body := "#!/bin/sh\n: > '" + marker + "'\necho db " + dbPath + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestOpenCodeDBPathHonorsXDGStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OPENCODE_DB", "")
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg"))
+	def := filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+	if err := os.MkdirAll(filepath.Dir(def), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(def, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "probed")
+	custom := filepath.Join(home, "xdg", "opencode", "opencode.db")
+	stub := probeStub(t, marker, custom)
+	if got := openCodeDBPath(stub); got != custom {
+		t.Fatalf("got %q, want %q", got, custom)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("probe binary did not run with XDG_DATA_HOME set")
 	}
 }

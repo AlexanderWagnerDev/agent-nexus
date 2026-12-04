@@ -36,8 +36,9 @@ func openCodeDBPath(bin string) string {
 	// The default store is what almost every install uses. Checking it first
 	// keeps discovery from launching the agent binary: on a desktop install
 	// that binary is the Electron app, which pops its window and forwards to
-	// the instance that is already running.
-	if st, err := os.Stat(defaultDB); err == nil && !st.IsDir() {
+	// the instance that is already running. A custom XDG_DATA_HOME moves the
+	// store, so keep probing in that case.
+	if st, err := os.Stat(defaultDB); err == nil && !st.IsDir() && os.Getenv("XDG_DATA_HOME") == "" {
 		return defaultDB
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
