@@ -50,7 +50,6 @@ require the maintainer's explicit approval.
 
 | Version | Date | Artifacts |
 | --- | --- | --- |
-| [v0.1.26](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.26) | 2026-12-05 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.26`, `0.1.26`, `0.1`, `alpha`, `latest` (digest pending) |
 | [v0.1.25](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.25) | 2026-12-04 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.25`, `0.1.25`, `0.1`, `alpha`, `latest` (digest `sha256:28a6f3d89e7dc36b7b0c11b6749f6109ea669de015bafb8d82c11db539c74a2c`) |
 | [v0.1.24](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.24) | 2026-12-01 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.24`, `0.1.24`, `0.1`, `alpha`, `latest` (digest `sha256:7ddfcf652dcb959cc4337a2fd6b9ef92dfdd9dc59f7d68b4cd44987b766f0e71`) |
 | [v0.1.23](https://github.com/AlexanderWagnerDev/agent-nexus/releases/tag/v0.1.23) | 2026-11-30 | GitHub release archives, checksums, SBOMs, cosign bundle; Docker Hub and GHCR images `v0.1.23`, `0.1.23`, `0.1`, `alpha`, `latest` (digest `sha256:0efe2445b76bfd438053d56095988dc640b65d92da7cde0932aa90bece9bb0dc`) |
