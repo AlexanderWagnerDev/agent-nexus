@@ -274,22 +274,26 @@ export async function pageSessions() {
   const load = async (reset = true, soft = false) => {
     if (pageGen !== state.pageGen) return;
     if (loading) {
-      if (reset) { pendingReset = true; pendingSoft = soft; }
+      if (reset) {
+        pendingSoft = pendingReset ? (pendingSoft && soft) : soft;
+        pendingReset = true;
+      }
       return;
     }
     loading = true;
+    let requestOffset = offset;
     if (reset) {
-      sessions = [];
-      offset = 0;
-      total = 0;
-      hasMore = false;
-      items = [];
-      lastStart = -1;
-      lastEnd = -1;
-      // A soft refresh is triggered by session changes. Keep the rendered
-      // rows and the scroll position so the list does not blank out and jump
-      // to the top on every tick.
+      requestOffset = 0;
+      // A soft refresh replaces the first page and keeps the rendered rows and
+      // scroll position until the response arrives.
       if (!soft) {
+        sessions = [];
+        offset = 0;
+        total = 0;
+        hasMore = false;
+        items = [];
+        lastStart = -1;
+        lastEnd = -1;
         list.scrollTop = 0;
         windowEl.innerHTML = '';
         windowEl.style.transform = 'translateY(0)';
@@ -330,15 +334,29 @@ export async function pageSessions() {
       const order = document.getElementById('filter-order').value;
       if (order) q.set('order', order);
       q.set('limit', String(PAGE_SIZE));
-      q.set('offset', String(offset));
+      q.set('offset', String(requestOffset));
       const data = await api('/sessions?' + q.toString());
       if (pageGen !== state.pageGen) return;
       const page = data.sessions || [];
-      const seen = new Set(sessions.map((s) => s.id));
-      sessions = sessions.concat(page.filter((s) => !seen.has(s.id)));
-      offset = (data.offset || 0) + page.length;
-      hasMore = Boolean(data.has_more);
-      total = Number(data.total) || sessions.length;
+      if (reset && soft) {
+        // Only replace the first page while it is the whole loaded list.
+        // A deeper list keeps its rows and just absorbs the fresh fields.
+        if (sessions.length <= PAGE_SIZE) {
+          sessions = page;
+          offset = Math.max(offset, page.length);
+        } else {
+          const fresh = new Map(page.map((s) => [s.id, s]));
+          sessions = sessions.map((s) => fresh.get(s.id) || s);
+        }
+        total = Number(data.total) || sessions.length;
+        hasMore = sessions.length < total;
+      } else {
+        const seen = new Set(sessions.map((s) => s.id));
+        sessions = sessions.concat(page.filter((s) => !seen.has(s.id)));
+        offset = (data.offset || 0) + page.length;
+        hasMore = Boolean(data.has_more);
+        total = Number(data.total) || sessions.length;
+      }
       const historyParams = new URLSearchParams(q);
       historyParams.delete('limit');
       historyParams.delete('offset');
@@ -382,8 +400,17 @@ export async function pageSessions() {
   observer.observe(sentinel);
 
   let filterTimer = null;
-  const schedule = (soft = false) => { clearTimeout(filterTimer); filterTimer = setTimeout(() => load(true, soft).catch((err) => toast(err.message, true)), soft ? 1200 : 220); };
-  document.getElementById('filter-q').addEventListener('input', schedule);
+  // Search keeps its short debounce. Session deltas are coalesced with a
+  // throttle, so a continuous event stream cannot postpone the refresh.
+  const schedule = (soft = false) => {
+    if (soft && filterTimer) return;
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+      filterTimer = null;
+      load(true, soft).catch((err) => toast(err.message, true));
+    }, soft ? 1200 : 220);
+  };
+  document.getElementById('filter-q').addEventListener('input', () => schedule(false));
   for (const id of ['filter-agent', 'filter-host', 'filter-state', 'filter-tag', 'filter-sort', 'filter-order']) document.getElementById(id).addEventListener('change', () => load(true).catch((err) => toast(err.message, true)));
   document.getElementById('filter-period').addEventListener('change', () => {
     const custom = document.getElementById('filter-period').value === 'custom';
@@ -391,7 +418,11 @@ export async function pageSessions() {
     load(true).catch((err) => toast(err.message, true));
   });
   for (const id of ['filter-since', 'filter-until']) document.getElementById(id).addEventListener('change', () => load(true).catch((err) => toast(err.message, true)));
-  state.wsHandlers.add((msg) => { if (msg.type === 'sessions.changed') schedule(true); });
+  state.wsHandlers.add((msg) => {
+    // Only refresh the first page; a deeper, paginated list keeps its rows and
+    // is refreshed when the user navigates.
+    if (msg.type === 'sessions.changed' && sessions.length <= PAGE_SIZE) schedule(true);
+  });
   state.pageCleanup = () => {
     observer.disconnect();
     window.removeEventListener('resize', onResize);

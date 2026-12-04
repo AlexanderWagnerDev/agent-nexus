@@ -129,8 +129,8 @@ export function renderShell(active = 'overview') {
   if (shellWsHandler) state.wsHandlers.delete(shellWsHandler);
   shellWsHandler = (msg) => {
     if (msg.type === 'host.updated' || msg.type === 'sessions.changed' || msg.type === 'run.state' || msg.type === 'run.exit') {
-      clearTimeout(sidebarTimer);
-      sidebarTimer = setTimeout(() => loadSidebar().catch(() => {}), 1200);
+      if (sidebarTimer) return;
+      sidebarTimer = setTimeout(() => { sidebarTimer = null; loadSidebar().catch(() => {}); }, 1200);
     }
     if (msg.type === 'run.exit' || msg.type === 'run.error' || (msg.type === 'run.event' && msg.event?.type === 'approval.requested')) {
       setTimeout(() => loadNotifications().catch(() => {}), 500);
@@ -212,11 +212,14 @@ export async function loadSidebar() {
       <div class="side-section"><div class="side-head"><span>${t('Recent')}</span>${has_more ? `<span class="side-count">${t('Latest')}</span>` : ''}</div>${recent.map(sidebarSession).join('') || `<div class="side-empty">${t('No sessions yet')}</div>`}</div>
       <div class="side-section"><div class="side-head"><span>${t('Hosts')}</span><a href="#/hosts">${t('Manage')}</a></div>${hostRows || `<div class="side-empty">${t('No hosts paired')}</div>`}</div>`;
     if (html !== lastSidebarHtml) {
+      // A shell re-render can detach this box while the request is in flight.
+      // Do not let the stale completion seed the new sidebar's cache.
+      if (!box.isConnected) return;
       lastSidebarHtml = html;
       box.innerHTML = html;
     }
   } catch {
-    if (lastSidebarHtml !== 'error') {
+    if (box.isConnected && lastSidebarHtml !== 'error') {
       lastSidebarHtml = 'error';
       box.innerHTML = `<div class="side-empty">${t('Could not load workspace.')}</div>`;
     }
