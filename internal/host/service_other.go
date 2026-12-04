@@ -14,15 +14,21 @@ func windowsTaskService(action, exe string) error {
 }
 
 func serviceInstalled() bool {
-	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "linux":
-		unit := filepath.Join(home, ".config", "systemd", "user", "agentnexus.service")
-		if _, err := os.Stat(unit); err != nil {
-			return false
+		system := linuxServiceIsSystem()
+		if !system {
+			unit, ok := userUnitPath()
+			if !ok {
+				return false
+			}
+			if _, err := os.Stat(unit); err != nil {
+				return false
+			}
 		}
-		return runCmd("systemctl", "--user", "is-enabled", "--quiet", "agentnexus.service") == nil
+		return systemctlCmd(system, "is-enabled", "--quiet", serviceUnitName) == nil
 	case "darwin":
+		home, _ := os.UserHomeDir()
 		plist := filepath.Join(home, "Library", "LaunchAgents", "dev.agentnexus.nexusd.plist")
 		_, err := os.Stat(plist)
 		return err == nil

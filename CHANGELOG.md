@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `nexusd service install --system` installs a system-wide systemd unit on
+  Linux hosts that have no user bus (LXC containers entered with `pct enter`,
+  hosts without `systemd-logind`). The unit runs as root and sets `HOME` and
+  `PATH` explicitly. Update restarts, the update watchdog and `service
+  status|uninstall` detect the installed scope, so a system-wide host updates
+  like a per-user one. Only one scope may exist at a time.
+
 ## [0.1.24] - 2026-12-01
 
 ### Added

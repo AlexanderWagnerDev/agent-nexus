@@ -65,7 +65,7 @@ Usage:
   nexusd status
   nexusd maintenance <on --pid PID|off [--pid PID] [--force]|status>
   nexusd index [status|rebuild]
-  nexusd service <install|uninstall|status>
+  nexusd service <install|uninstall|status> [--system]
   nexusd update --check [--channel stable|prerelease|development]
   nexusd update --stage [--channel ...] [--allow-checksum-only]
   nexusd update --install [--force] [--allow-checksum-only]
@@ -368,11 +368,20 @@ func acpCmd(args []string) {
 }
 
 func serviceCmd(args []string) {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: nexusd service <install|uninstall|status>")
+	system := false
+	rest := make([]string, 0, len(args))
+	for _, arg := range args {
+		if arg == "--system" {
+			system = true
+			continue
+		}
+		rest = append(rest, arg)
+	}
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: nexusd service <install|uninstall|status> [--system]")
 		os.Exit(2)
 	}
-	if err := host.ServiceAction(args[0]); err != nil {
+	if err := host.ServiceAction(rest[0], system); err != nil {
 		fmt.Fprintln(os.Stderr, "service:", err)
 		os.Exit(1)
 	}

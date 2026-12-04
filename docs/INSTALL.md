@@ -191,6 +191,14 @@ it without an interactive login, enable lingering once:
 loginctl enable-linger "$USER"
 ```
 
+Hosts without `systemd-logind` or a user bus (for example an LXC container
+entered with `pct enter`) cannot use the user unit. Install the system-wide unit
+instead, which runs as root:
+
+```bash
+sudo nexusd service install --system
+```
+
 Uninstall with `./scripts/install-host.sh --uninstall` (add
 `--purge-config` to remove the host config as well) or
 `nexusd service uninstall`.

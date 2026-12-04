@@ -271,6 +271,11 @@ exists. If Task Scheduler is disabled by policy, installation fails with the
   `~/.local/bin`, `~/.npm-global/bin`, `/usr/local/bin` and Homebrew so agent
   CLIs installed outside the system path are found. Enable lingering
   (`loginctl enable-linger <user>`) if it must start before login.
+- Linux without a user bus (LXC, container entered without a login session):
+  `nexusd service install --system` writes `/etc/systemd/system/agentnexus.service`
+  and enables it with the system `systemctl`. The unit runs as root, sets `HOME`
+  and `PATH` explicitly, and is used by update restarts and the update watchdog
+  the same way. Only one scope may exist at a time; uninstall the other first.
 - macOS: a LaunchAgent at
   `~/Library/LaunchAgents/dev.agentnexus.nexusd.plist` with `RunAtLoad`,
   `KeepAlive`, the same per-user `PATH`, and logs under

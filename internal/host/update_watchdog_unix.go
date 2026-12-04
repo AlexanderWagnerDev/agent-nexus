@@ -19,9 +19,14 @@ func spawnDetachedWatchdog(exe string, args []string) error {
 	if runtime.GOOS == "linux" {
 		if path, err := exec.LookPath("systemd-run"); err == nil {
 			unit := fmt.Sprintf("agentnexus-update-verify-%d", time.Now().UnixNano())
-			runArgs := append([]string{
-				"--user", "--collect", "--unit", unit, "--on-active=5s", exe,
-			}, args...)
+			runArgs := []string{"--collect", "--unit", unit, "--on-active=5s"}
+			// A system unit must spawn a system-scope timer; --user would use
+			// the user manager that does not exist on these hosts.
+			if !linuxServiceIsSystem() {
+				runArgs = append([]string{"--user"}, runArgs...)
+			}
+			runArgs = append(runArgs, exe)
+			runArgs = append(runArgs, args...)
 			cmd := exec.Command(path, runArgs...)
 			// Run, not Start: systemd-run reports "Failed to connect to bus"
 			// through its exit status, and a silently non-existent watchdog
@@ -39,7 +44,11 @@ func spawnDetachedWatchdog(exe string, args []string) error {
 func serviceNeedsRecovery() bool {
 	switch runtime.GOOS {
 	case "linux":
-		out, err := exec.Command("systemctl", "--user", "is-active", "agentnexus.service").Output()
+		ctl := []string{"systemctl"}
+		if !linuxServiceIsSystem() {
+			ctl = append(ctl, "--user")
+		}
+		out, err := exec.Command(ctl[0], append(ctl[1:], "is-active", serviceUnitName)...).Output()
 		state := strings.TrimSpace(string(out))
 		if state == "failed" || state == "activating" || state == "reloading" || state == "deactivating" {
 			return true

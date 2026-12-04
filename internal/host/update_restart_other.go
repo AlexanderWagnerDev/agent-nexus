@@ -13,7 +13,10 @@ func restartUnixService() error {
 	case "linux":
 		// --no-block prevents the daemon from waiting for a job that cannot
 		// finish until this process exits.
-		return runCmd("systemctl", "--user", "--no-block", "restart", "agentnexus.service")
+		if linuxServiceIsSystem() {
+			return runCmd("systemctl", "--no-block", "restart", serviceUnitName)
+		}
+		return runCmd("systemctl", "--user", "--no-block", "restart", serviceUnitName)
 	case "darwin":
 		return runCmd("launchctl", "kickstart", "-k", fmt.Sprintf("gui/%d/dev.agentnexus.nexusd", os.Getuid()))
 	}
