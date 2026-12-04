@@ -19,7 +19,7 @@ This document is the single source of truth for **what** AgentNexus must do (req
   auto-updates with channel policy, idle gating and rollback, hardened
   IPv6/proxy Portainer stacks, online backups and per-user services on
   Linux/macOS/Windows.
-- **Latest recorded verification ([VERIFICATION.md](VERIFICATION.md)):** `go test ./...`, `go vet ./...`, `go test -race`
+- **Tested on this build:** `go test ./...`, `go vet ./...`, `go test -race`
   (CI; the local Windows shell had no cgo toolchain), `gofmt`, staticcheck, JavaScript unit
   tests, the browser smoke test, an axe-core WCAG scan on desktop and
   mobile in English and German, cross-compilation for six targets, CodeQL
@@ -37,7 +37,7 @@ This document is the single source of truth for **what** AgentNexus must do (req
   process-tree termination (CI on Linux, macOS and Windows), the tested agent
   version matrix, capability-driven ACP controls and a pinned-clock pixel diff
   of six demo views are covered by tests.
-- **Last measured benchmark (Windows, AMD EPYC 7543, SQLite):** full replacement of
+- **Measured here (Windows, AMD EPYC 7543, SQLite):** full replacement of
   10,000 session rows 1.42 s; listing 500 of 10,000 sessions 140 ms; project
   aggregation over 10,000 sessions 197 ms. These are store-level measurements.
 - **Not tested here:** real Claude CLI/ACP sessions (Claude is not installed),
