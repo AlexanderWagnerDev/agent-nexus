@@ -302,6 +302,47 @@ func TestAPIStepUpRequired(t *testing.T) {
 	expectStatus(t, status, http.StatusCreated, body, "pairing code after step-up")
 }
 
+func TestRevokedHostIsInvisibleToFormerGrantee(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	if status, body := hub.setup(); status != http.StatusCreated {
+		t.Fatalf("setup: %d %s", status, body)
+	}
+	owner, _ := hub.store.UserByUsername("owner")
+	_, memberToken := hub.sessionFor("member", "revoked-host-member")
+	memberClient := hub.clientWithToken(memberToken)
+	hostID, err := hub.store.CreateHost(owner.ID, "revoked-host", make([]byte, 32), "linux", "amd64", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, _ := hub.store.UserByUsername("revoked-host-member")
+	if err := hub.store.SetHostGrant(hostID, member.ID, "view,read_transcript,manage"); err != nil {
+		t.Fatal(err)
+	}
+	// The grant still works before revocation.
+	status, body := hub.do(memberClient, http.MethodGet, "/api/v1/hosts/"+hostID, nil, nil)
+	expectStatus(t, status, http.StatusOK, body, "granted host detail")
+	status, body = hub.do(memberClient, http.MethodGet, "/api/v1/hosts/"+hostID+"/grants", nil, nil)
+	expectStatus(t, status, http.StatusOK, body, "granted host grants")
+
+	// Revocation must not delete the grant row, so the check has to be explicit:
+	// otherwise a former grantee keeps reading inventory, policy roots and audit.
+	if err := hub.store.RevokeHostByID(hostID); err != nil {
+		t.Fatal(err)
+	}
+	hub.server.clearPermissionCache()
+	status, body = hub.do(memberClient, http.MethodGet, "/api/v1/hosts/"+hostID, nil, nil)
+	expectStatus(t, status, http.StatusNotFound, body, "revoked host detail")
+	// The grants endpoint reports the missing manage permission instead; either
+	// way the former grantee is refused, which is the property under test.
+	status, body = hub.do(memberClient, http.MethodGet, "/api/v1/hosts/"+hostID+"/grants", nil, nil)
+	if status != http.StatusNotFound && status != http.StatusForbidden {
+		t.Fatalf("revoked host grants: status %d, want 404 or 403; body=%s", status, body)
+	}
+	// The owner keeps access, so revocation does not hide the host from admins.
+	status, body = hub.do(nil, http.MethodGet, "/api/v1/hosts/"+hostID, nil, nil)
+	expectStatus(t, status, http.StatusOK, body, "owner still sees the revoked host")
+}
+
 func TestAPIRBACAndPerHostGrants(t *testing.T) {
 	hub := newAPITestHub(t, Config{HubName: "Test Hub"})
 	if status, body := hub.setup(); status != http.StatusCreated {
