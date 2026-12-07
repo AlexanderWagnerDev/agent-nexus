@@ -29,11 +29,16 @@ type passkeySession struct {
 	kind    string
 	data    webauthn.SessionData
 	expires time.Time
+	// seq orders pending challenges for one user. The wall clock is too coarse
+	// (Windows timers tick at ~15 ms and several challenges land in one tick),
+	// so eviction cannot rely on expires alone.
+	seq uint64
 }
 
 type passkeySessionStore struct {
 	mu   sync.Mutex
 	data map[string]passkeySession
+	seq  uint64
 }
 
 const maxPasskeySessions = 512
@@ -43,7 +48,10 @@ const maxPasskeySessionsPerUser = 8
 // are only swept when the map grows, so an unauthenticated caller cannot turn
 // every request into a full-map scan. The per-user bound prevents one account
 // from exhausting the global challenge budget and blocking passkey logins for
-// everyone else.
+// everyone else. Reaching the per-user bound evicts that user's oldest pending
+// challenge instead of refusing the new one: the caller of a login challenge is
+// unauthenticated and chooses the username, so refusing would let an attacker
+// lock the real user out of passkey login and step-up.
 func (p *passkeySessionStore) put(v passkeySession) (string, error) {
 	id := randomToken(24)
 	now := time.Now()
@@ -61,15 +69,22 @@ func (p *passkeySessionStore) put(v passkeySession) (string, error) {
 		}
 	}
 	perUser := 0
-	for _, old := range p.data {
+	oldestKey := ""
+	var oldest uint64
+	for key, old := range p.data {
 		if old.userID != v.userID || now.After(old.expires) {
 			continue
 		}
 		perUser++
-		if perUser >= maxPasskeySessionsPerUser {
-			return "", errors.New("too many pending passkey challenges for this account")
+		if oldestKey == "" || old.seq < oldest {
+			oldestKey, oldest = key, old.seq
 		}
 	}
+	if perUser >= maxPasskeySessionsPerUser && oldestKey != "" {
+		delete(p.data, oldestKey)
+	}
+	p.seq++
+	v.seq = p.seq
 	p.data[id] = v
 	return id, nil
 }
