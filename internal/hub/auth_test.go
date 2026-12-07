@@ -70,7 +70,11 @@ func TestTOTPEnrollmentRejectsSelfChosenSecret(t *testing.T) {
 		t.Fatalf("step-up: %d %s", status, body)
 	}
 	// An empty secret still yields a valid six-digit code, so a code-only check
-	// let a caller enrol a second factor they control (or none at all).
+	// let a caller enrol a degenerate secret, which is the same as no usable
+	// second factor. The shape check requires 32 base32 characters; provenance
+	// is not enforced, so a caller may still choose a 160-bit secret of their
+	// own. That is acceptable for an authenticated, step-up-confirmed action:
+	// the caller proves control of the code they will later present.
 	now := time.Now().UTC().Unix() / 30
 	for _, secret := range []string{"", "A", "ABCDEFGH"} {
 		status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/totp/enable",

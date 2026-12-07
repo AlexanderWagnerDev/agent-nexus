@@ -383,7 +383,11 @@ func (s *Store) PropagateTaskReadiness() {
 		return
 	}
 	type change struct {
-		id, status, message string
+		// id, from and status are recorded together so the update can require the
+		// status that was observed during the scan. A concurrent PATCH that moves
+		// the task to completed or cancelled must not be overwritten by a stale
+		// readiness decision taken before it.
+		id, from, status, message string
 	}
 	var changes []change
 	for rows.Next() {
@@ -394,19 +398,20 @@ func (s *Store) PropagateTaskReadiness() {
 		}
 		switch {
 		case bad > 0 && status != protocol.TaskBlocked:
-			changes = append(changes, change{id, protocol.TaskBlocked, "a dependency failed or was cancelled"})
+			changes = append(changes, change{id, status, protocol.TaskBlocked, "a dependency failed or was cancelled"})
 		case total > 0 && done < total && status != protocol.TaskBlocked:
-			changes = append(changes, change{id, protocol.TaskBlocked, "waiting for dependencies"})
+			changes = append(changes, change{id, status, protocol.TaskBlocked, "waiting for dependencies"})
 		case total > 0 && done == total && status != protocol.TaskReady:
-			changes = append(changes, change{id, protocol.TaskReady, ""})
+			changes = append(changes, change{id, status, protocol.TaskReady, ""})
 		case total == 0 && status == protocol.TaskBlocked:
-			changes = append(changes, change{id, protocol.TaskReady, ""})
+			changes = append(changes, change{id, status, protocol.TaskReady, ""})
 		}
 	}
 	rows.Close()
 	now := ms(time.Now())
 	for _, c := range changes {
-		_, _ = s.db.Exec(`UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?`, c.status, c.message, now, c.id)
+		_, _ = s.db.Exec(`UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=? AND status=?`,
+			c.status, c.message, now, c.id, c.from)
 	}
 }
 

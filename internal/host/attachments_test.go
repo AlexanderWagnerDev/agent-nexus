@@ -180,7 +180,9 @@ func TestEnsureAttachmentBaseRejectsSymlink(t *testing.T) {
 	if err := os.Chtimes(doomed, old, old); err != nil {
 		t.Fatal(err)
 	}
-	cleanupStaleAttachments(24 * time.Hour)
+	// Run the cleanup on the fixture's own base. Using the real temp directory
+	// would let this assertion pass even with the symlink guard removed.
+	cleanupStaleAttachmentsIn(base, 24*time.Hour)
 	if _, err := os.Stat(doomed); err != nil {
 		t.Fatal("cleanup deleted a directory outside the attachment staging area")
 	}

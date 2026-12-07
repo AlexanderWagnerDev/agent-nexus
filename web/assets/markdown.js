@@ -43,6 +43,37 @@ const KEYWORDS = {
 
 const LITERALS = new Set(['true', 'false', 'null', 'undefined', 'nil', 'None', 'True', 'False']);
 
+// A run of "[" characters used to make the link pattern backtrack
+// quadratically. The bounds keep the scan linear on escaped text; a label that
+// is short in the source but long after escaping is accepted by the raw check
+// in renderLink.
+const LINK_PATTERN = /\[([^\]\n]{1,1000})\]\((https?:\/\/[^\s)]{1,4096}|mailto:[^\s)]{1,4096})\)/g;
+const LINK_LABEL_MAX = 200;
+const LINK_URL_MAX = 2048;
+
+// renderLink rebuilds one explicit link. The escaped label and URL are only
+// emitted after the raw length limits pass, so HTML-escaping expansion cannot
+// turn a valid link into plain text.
+function renderLink(match, label, url, stash) {
+  const rawLabel = unescapeHtml(label);
+  const rawURL = unescapeHtml(url);
+  if (rawLabel.length > LINK_LABEL_MAX || rawURL.length > LINK_URL_MAX) {
+    return match;
+  }
+  return stash(`<a href="${url}" target="_blank" rel="noreferrer noopener">${label}</a>`);
+}
+
+// unescapeHtml reverses escapeHtml for the five entities it emits, so a length
+// check can be done on the original characters.
+function unescapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 function normalizeLang(lang) {
   const value = String(lang || '').trim().toLowerCase();
   return LANGUAGE_ALIASES[value] || value;
@@ -271,9 +302,11 @@ function inline(text, defs = null) {
   }
   // Bounded quantifiers are load-bearing: with `[^\]]+` a run of thousands of
   // "[" characters made this regex backtrack quadratically and froze the tab
-  // for seconds on one agent message. The caps keep rendering linear.
-  source = source.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,2048}|mailto:[^\s)]{1,2048})\)/g, (_match, label, url) =>
-    stash(`<a href="${url}" target="_blank" rel="noreferrer noopener">${label}</a>`));
+  // for seconds on one agent message. The scan stays bounded on the escaped
+  // text, and the raw limits are re-checked before emitting so escaping cannot
+  // silently drop a link a user wrote (escapeHtml expands "&" to "&amp;").
+  source = source.replace(LINK_PATTERN, (match, label, url) =>
+    renderLink(match, label, url, stash));
   source = source.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/g, (_match, lead, url) =>
     `${lead}${stash(`<a href="${url}" target="_blank" rel="noreferrer noopener">${url}</a>`)}`);
   source = source.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
