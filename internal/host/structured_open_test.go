@@ -262,6 +262,29 @@ func TestStructuredHelpers(t *testing.T) {
 	}
 }
 
+func TestStructuredRunPromptAfterStopIsRejected(t *testing.T) {
+	var mu sync.Mutex
+	prompted := 0
+	run, _ := newStructuredTestRun(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/prompt") {
+			mu.Lock()
+			prompted++
+			mu.Unlock()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{}}`))
+	})
+	run.closed = true
+	if err := run.Prompt("should not be delivered", nil); err == nil {
+		t.Fatal("Prompt accepted a prompt for a closed run")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if prompted != 0 {
+		t.Fatalf("closed run delivered %d prompts to the agent", prompted)
+	}
+}
+
 func TestStructuredHandleEvent(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	events := make(chan protocol.RunEvent, 64)

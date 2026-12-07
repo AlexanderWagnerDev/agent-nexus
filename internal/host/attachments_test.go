@@ -155,6 +155,62 @@ func TestWritePromptAttachmentsRejectsBadPayloads(t *testing.T) {
 	}
 }
 
+func TestEnsureAttachmentBaseRejectsSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "victim")
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(root, "agentnexus-attachments")
+	if err := os.Symlink(target, base); err != nil {
+		t.Skipf("symlinks are not available here: %v", err)
+	}
+	// Regression: MkdirAll follows an existing symlink, so the base used to be
+	// accepted and cleanupStaleAttachments then deleted directories inside the
+	// link target.
+	if err := ensureAttachmentBase(base); err == nil {
+		t.Fatal("symlinked attachment base was accepted")
+	}
+	// cleanup must not walk through it either.
+	doomed := filepath.Join(target, "old-project")
+	if err := os.MkdirAll(doomed, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(doomed, old, old); err != nil {
+		t.Fatal(err)
+	}
+	cleanupStaleAttachments(24 * time.Hour)
+	if _, err := os.Stat(doomed); err != nil {
+		t.Fatal("cleanup deleted a directory outside the attachment staging area")
+	}
+}
+
+func TestEnsureAttachmentBaseRejectsNonDirectory(t *testing.T) {
+	root := t.TempDir()
+	base := filepath.Join(root, "agentnexus-attachments")
+	if err := os.WriteFile(base, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureAttachmentBase(base); err == nil {
+		t.Fatal("attachment base that is a regular file was accepted")
+	}
+}
+
+func TestAttachmentBaseIsAPlainDirectory(t *testing.T) {
+	base := filepath.Join(os.TempDir(), "agentnexus-attachments")
+	if err := ensureAttachmentBase(base); err != nil {
+		t.Fatalf("staging base was refused: %v", err)
+	}
+	info, err := os.Lstat(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("staging base is not a plain directory: %v", info.Mode())
+	}
+}
+
 func TestCleanupStaleAttachments(t *testing.T) {
 	base := filepath.Join(os.TempDir(), "agentnexus-attachments")
 	if err := os.MkdirAll(base, 0o700); err != nil {

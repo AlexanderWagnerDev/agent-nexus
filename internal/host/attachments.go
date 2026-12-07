@@ -90,7 +90,42 @@ func validRunID(id string) bool {
 }
 
 func attachmentDir(runID string) string {
-	return filepath.Join(os.TempDir(), "agentnexus-attachments", runDirName(runID))
+	return filepath.Join(attachmentBase(), runDirName(runID))
+}
+
+// attachmentBase is the shared, per-machine staging root. It is the symlink
+// check point: on a multi-user Unix host another user can pre-create it in /tmp
+// and point it at a victim directory, so it is verified before any per-run
+// directory is created below it.
+func attachmentBase() string {
+	return filepath.Join(os.TempDir(), "agentnexus-attachments")
+}
+
+// ensureAttachmentBase creates the staging base and refuses it when it is a
+// symlink or owned by another user. Relative output is expected to be a plain
+// directory in the per-user temp directory; anything else is an attack.
+func ensureAttachmentBase(base string) error {
+	info, err := os.Lstat(base)
+	switch {
+	case os.IsNotExist(err):
+		if err := os.MkdirAll(base, 0o700); err != nil {
+			return err
+		}
+		info, err = os.Lstat(base)
+		if err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing attachment base %s: it is a symbolic link", base)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("refusing attachment base %s: it is not a directory", base)
+	}
+	// A pre-created base in a shared temp directory must belong to this user.
+	return secureDirOwner(base)
 }
 
 // runDirName never lets caller-supplied text escape the attachment base, even
@@ -114,6 +149,9 @@ func writePromptAttachments(runID string, attachments []protocol.Attachment) ([]
 		return nil, nil
 	}
 	base := attachmentDir(runID)
+	if err := ensureAttachmentBase(attachmentBase()); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		return nil, err
 	}
@@ -243,7 +281,15 @@ func validateAttachmentMIME(name, declared string, data []byte) error {
 // cleanupStaleAttachments removes per-run directories left behind by a crash
 // or a forced kill. Runs normally clean their own directory on stop.
 func cleanupStaleAttachments(maxAge time.Duration) {
-	base := filepath.Join(os.TempDir(), "agentnexus-attachments")
+	base := attachmentBase()
+	// Never walk a base that another user pre-created or turned into a symlink:
+	// RemoveAll below would otherwise delete directories outside the staging
+	// area. A refused base simply leaves the entries for a later start.
+	if info, err := os.Lstat(base); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || secureDirOwner(base) != nil {
+			return
+		}
+	}
 	entries, err := os.ReadDir(base)
 	if err != nil {
 		return
