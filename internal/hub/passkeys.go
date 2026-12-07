@@ -69,19 +69,28 @@ func (p *passkeySessionStore) put(v passkeySession) (string, error) {
 		}
 	}
 	perUser := 0
-	oldestKey := ""
-	var oldest uint64
+	oldestLoginKey := ""
+	var oldestLogin uint64
 	for key, old := range p.data {
 		if old.userID != v.userID || now.After(old.expires) {
 			continue
 		}
+		if old.kind != "login" {
+			// A step-up or registration challenge belongs to a ceremony the user
+			// is already performing with their authenticator. An unauthenticated
+			// caller must not be able to evict it.
+			continue
+		}
 		perUser++
-		if oldestKey == "" || old.seq < oldest {
-			oldestKey, oldest = key, old.seq
+		if oldestLoginKey == "" || old.seq < oldestLogin {
+			oldestLoginKey, oldestLogin = key, old.seq
 		}
 	}
-	if perUser >= maxPasskeySessionsPerUser && oldestKey != "" {
-		delete(p.data, oldestKey)
+	// Only login challenges are evictable, and only by another login challenge.
+	// Otherwise an anonymous flood of login-begins could displace the pending
+	// step-up assertion the legitimate user is about to answer.
+	if perUser >= maxPasskeySessionsPerUser && oldestLoginKey != "" {
+		delete(p.data, oldestLoginKey)
 	}
 	p.seq++
 	v.seq = p.seq

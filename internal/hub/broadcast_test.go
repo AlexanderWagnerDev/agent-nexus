@@ -391,18 +391,27 @@ func TestPasskeyChallengesAreBoundedPerUser(t *testing.T) {
 	if _, ok := store.take(ids[0], "login"); ok {
 		t.Fatal("the oldest challenge was not evicted")
 	}
-	if _, err := store.put(passkeySession{userID: "user-b", kind: "login"}); err != nil {
-		t.Fatalf("another user was blocked: %v", err)
+	// A step-up or registration challenge belongs to a ceremony the user is
+	// already performing. Eight unauthenticated login-begins fit inside the login
+	// limiter, so counting it as evictable would let an attacker invalidate the
+	// assertion the user is about to answer.
+	if _, err := store.put(passkeySession{userID: "user-a", kind: "stepup"}); err != nil {
+		t.Fatalf("step-up challenge: %v", err)
 	}
+	for i := 0; i < maxPasskeySessionsPerUser; i++ {
+		if _, err := store.put(passkeySession{userID: "user-a", kind: "login"}); err != nil {
+			t.Fatalf("login challenge %d: %v", i, err)
+		}
+	}
+	stepupKept := false
 	store.mu.Lock()
-	perUser := 0
 	for _, sess := range store.data {
-		if sess.userID == "user-a" {
-			perUser++
+		if sess.userID == "user-a" && sess.kind == "stepup" {
+			stepupKept = true
 		}
 	}
 	store.mu.Unlock()
-	if perUser > maxPasskeySessionsPerUser {
-		t.Fatalf("user-a kept %d challenges, cap is %d", perUser, maxPasskeySessionsPerUser)
+	if !stepupKept {
+		t.Fatal("a login challenge evicted the user's pending step-up challenge")
 	}
 }
