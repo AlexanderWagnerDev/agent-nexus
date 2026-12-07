@@ -281,7 +281,12 @@ func validateAttachmentMIME(name, declared string, data []byte) error {
 // cleanupStaleAttachments removes per-run directories left behind by a crash
 // or a forced kill. Runs normally clean their own directory on stop.
 func cleanupStaleAttachments(maxAge time.Duration) {
-	base := attachmentBase()
+	cleanupStaleAttachmentsIn(attachmentBase(), maxAge)
+}
+
+// cleanupStaleAttachmentsIn is the testable form: it only ever walks the base it
+// was given, so a caller cannot accidentally scan another directory.
+func cleanupStaleAttachmentsIn(base string, maxAge time.Duration) {
 	// Never walk a base that another user pre-created or turned into a symlink:
 	// RemoveAll below would otherwise delete directories outside the staging
 	// area. A refused base simply leaves the entries for a later start.

@@ -47,21 +47,15 @@ func (s *Server) hostPermission(u User, hostID, need string) bool {
 	if isAdminRole(u.Role) {
 		return true
 	}
-	// A revoked host is gone for everyone but an administrator. Revocation does
-	// not delete grants, so without this check a former grantee kept read access
-	// to host inventory, policy roots and host audit through the detail view.
-	host, err := s.store.HostByID(hostID)
-	if err != nil || host.RevokedAt != nil {
-		return false
-	}
 	// A viewer never gains write capabilities through a grant, even if an
 	// administrator stored one; docs/ADMIN.md defines viewer as read-only.
 	if u.Role == "viewer" && need != "view" && need != "read_transcript" {
 		return false
 	}
 	// Terminal input arrives per keystroke, so the permission is cached for a
-	// short window. Every grant or role mutation clears the cache, which keeps
-	// revocation immediate for changes made through the hub.
+	// short window. Every grant or role mutation clears the cache, and
+	// revoking or disabling a host clears it too, so the host state below is
+	// read once on a cache miss instead of on every keystroke.
 	key := u.ID + "\x00" + hostID + "\x00" + need
 	now := time.Now()
 	s.permMu.Lock()
@@ -70,6 +64,14 @@ func (s *Server) hostPermission(u User, hostID, need string) bool {
 		return entry.allowed
 	}
 	s.permMu.Unlock()
+
+	// A revoked host is gone for everyone but an administrator. Revocation does
+	// not delete grants, so without this check a former grantee kept read access
+	// to host inventory, policy roots and host audit through the detail view.
+	host, err := s.store.HostByID(hostID)
+	if err != nil || host.RevokedAt != nil {
+		return false
+	}
 
 	allowed := host.OwnerID == u.ID
 	if !allowed {

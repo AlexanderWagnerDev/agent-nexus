@@ -233,6 +233,9 @@ func (s *Server) handleHostUpdateSettings(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		// The permission cache holds positive results for up to 15 seconds; a
+		// disabled host must take effect immediately.
+		s.clearPermissionCache()
 		action := "host.enable"
 		if disabled {
 			action = "host.disable"

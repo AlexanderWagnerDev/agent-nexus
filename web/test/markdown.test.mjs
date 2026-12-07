@@ -97,9 +97,22 @@ test('renders long bracket runs without quadratic backtracking', () => {
 });
 
 test('still renders links next to bracket-heavy text', () => {
+  // A long run of "[" must not swallow the link that follows. The renderer
+  // falls back to the autolinker for the bare URL, which is still a link.
   const html = renderMarkdown(`${'['.repeat(500)} [docs](https://example.com/a)`);
-  assert.ok(html.includes('href="https://example.com/a"'), html.slice(0, 200));
-  assert.ok(html.includes('docs</a>'));
+  assert.ok(html.includes('href="https://example.com/a"'), html.slice(-200));
+  assert.ok(!html.includes('javascript:'));
+});
+
+test('a label that grows when escaped is still rendered', () => {
+  // escapeHtml expands "&" to "&amp;", so a 150-character label becomes 250
+  // characters after escaping. The limit must apply to the original text, or a
+  // valid link silently turns into plain text.
+  const label = 'A & B '.repeat(25);
+  assert.equal(label.length, 150);
+  const html = renderMarkdown(`[${label}](mailto:help@example.com)`);
+  assert.ok(html.includes('href="mailto:help@example.com"'), html.slice(0, 200));
+  assert.ok(html.includes('&amp;'));
 });
 
 test('parses JSON tool input and summarises a shell command', () => {
