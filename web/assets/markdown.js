@@ -269,7 +269,10 @@ function inline(text, defs = null) {
       ? stash(`<sup class="footnote-ref"><a href="#fn-${id}" id="fnref-${id}">${id}</a></sup>`)
       : match);
   }
-  source = source.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_match, label, url) =>
+  // Bounded quantifiers are load-bearing: with `[^\]]+` a run of thousands of
+  // "[" characters made this regex backtrack quadratically and froze the tab
+  // for seconds on one agent message. The caps keep rendering linear.
+  source = source.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,2048}|mailto:[^\s)]{1,2048})\)/g, (_match, label, url) =>
     stash(`<a href="${url}" target="_blank" rel="noreferrer noopener">${label}</a>`));
   source = source.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/g, (_match, lead, url) =>
     `${lead}${stash(`<a href="${url}" target="_blank" rel="noreferrer noopener">${url}</a>`)}`);
