@@ -2,6 +2,7 @@ package hub
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,30 @@ func TestPairingCodeFormat(t *testing.T) {
 			t.Fatalf("generated code %q contains a NUL byte", code)
 		}
 	}
+}
+
+func TestTOTPEnrollmentRejectsSelfChosenSecret(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	if status, body := hub.setup(); status != http.StatusCreated {
+		t.Fatalf("setup: %d %s", status, body)
+	}
+	if status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/step-up/password",
+		map[string]string{"password": "correct-horse-battery"}, nil); status != http.StatusOK {
+		t.Fatalf("step-up: %d %s", status, body)
+	}
+	// An empty secret still yields a valid six-digit code, so a code-only check
+	// let a caller enrol a second factor they control (or none at all).
+	now := time.Now().UTC().Unix() / 30
+	for _, secret := range []string{"", "A", "ABCDEFGH"} {
+		status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/totp/enable",
+			map[string]string{"secret": secret, "code": totpAt(secret, now)}, nil)
+		expectStatus(t, status, http.StatusBadRequest, body, "self-chosen TOTP secret")
+	}
+	// A hub-issued 160-bit secret still enrols.
+	secret := NewTOTPSecret()
+	status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/totp/enable",
+		map[string]string{"secret": secret, "code": totpAt(secret, now)}, nil)
+	expectStatus(t, status, http.StatusOK, body, "hub-issued TOTP secret")
 }
 
 func TestTOTP(t *testing.T) {

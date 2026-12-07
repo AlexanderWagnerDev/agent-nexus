@@ -383,6 +383,19 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+	req.Secret = strings.ToUpper(strings.TrimSpace(req.Secret))
+	// A degenerate secret (empty or one decoded byte) still produces a valid
+	// six-digit code, so validating only the code would let a caller enrol a
+	// second factor they fully control. Require the 160-bit shape NewTOTPSecret
+	// issues.
+	if len(req.Secret) != newTOTPSecretLen || len(req.Secret)%8 != 0 {
+		writeError(w, http.StatusBadRequest, "secret must be a base32 value issued by the hub")
+		return
+	}
+	if _, err := b32.DecodeString(req.Secret); err != nil {
+		writeError(w, http.StatusBadRequest, "secret must be a base32 value issued by the hub")
+		return
+	}
 	if !ValidateTOTP(req.Secret, req.Code) {
 		writeError(w, http.StatusBadRequest, "invalid one-time code")
 		return

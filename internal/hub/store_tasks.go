@@ -289,6 +289,10 @@ func (s *Store) DeleteTask(id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sql.ErrNoRows
 	}
+	// The dependency rows cascade away with the task. Dependents that now have
+	// no dependencies left (or one fewer) must be re-evaluated, otherwise a
+	// task that becomes runnable stays blocked until an unrelated write.
+	s.PropagateTaskReadiness()
 	return nil
 }
 

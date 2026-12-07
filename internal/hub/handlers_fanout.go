@@ -132,6 +132,12 @@ func (s *Server) handleCreateFanout(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		_ = s.store.AddFanoutRun(fanoutID, run.ID, target.HostID, target.Agent, "")
+		// Arm and wake the queue worker like the queue and delegation paths do.
+		// A fresh hub has no worker until someone kicks it, and the run's idle
+		// event may already have fired before this prompt was enqueued, so
+		// without this the fan-out prompt could sit queued indefinitely.
+		s.armQueue(run.ID)
+		s.kickQueue()
 	}
 	s.audit(u.Username, "fanout.created", map[string]string{"fanout_id": fanoutID, "targets": strconv.Itoa(len(req.Targets))})
 	s.broadcast(protocol.ServerEnvelope{Type: "fanout.changed"})

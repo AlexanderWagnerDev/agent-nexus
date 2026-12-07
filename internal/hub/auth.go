@@ -110,6 +110,10 @@ func NewTOTPSecret() string {
 	return b32.EncodeToString(b)
 }
 
+// newTOTPSecretLen is the length of a base32-encoded 160-bit secret. Enrollment
+// requires this shape so a caller cannot register a short or empty secret.
+const newTOTPSecretLen = 32
+
 // TOTPURL returns an otpauth:// URI for authenticator apps.
 func TOTPURL(issuer, account, secret string) string {
 	q := url.Values{}

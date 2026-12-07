@@ -20,6 +20,30 @@ func createTask(t *testing.T, hub *apiTestHub, body map[string]any) protocol.Tas
 	return task
 }
 
+func TestTaskDeleteUnblocksDependents(t *testing.T) {
+	hub := newSetupHub(t)
+	dep := createTask(t, hub, map[string]any{"title": "Prerequisite", "status": "ready"})
+	dependent := createTask(t, hub, map[string]any{"title": "Follow-up", "status": "ready"})
+	status, body := hub.do(nil, http.MethodPost, "/api/v1/tasks/"+dependent.ID+"/dependencies",
+		map[string]string{"depends_on": dep.ID}, nil)
+	expectStatus(t, status, http.StatusOK, body, "add dependency")
+	blocked, err := hub.store.TaskByID(dependent.ID)
+	if err != nil || blocked.Status != protocol.TaskBlocked {
+		t.Fatalf("dependent should start blocked: %+v %v", blocked, err)
+	}
+	// Deleting the prerequisite cascades its dependency row away. The dependent
+	// must be re-evaluated, or it would stay blocked with no dependency at all.
+	status, body = hub.do(nil, http.MethodDelete, "/api/v1/tasks/"+dep.ID, nil, nil)
+	expectStatus(t, status, http.StatusOK, body, "delete prerequisite")
+	after, err := hub.store.TaskByID(dependent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Status != protocol.TaskReady {
+		t.Fatalf("dependent stayed %q after its only dependency was deleted", after.Status)
+	}
+}
+
 func TestTaskDependenciesAndCycleRejection(t *testing.T) {
 	hub := newSetupHub(t)
 	a := createTask(t, hub, map[string]any{"title": "Analyze", "status": "ready"})

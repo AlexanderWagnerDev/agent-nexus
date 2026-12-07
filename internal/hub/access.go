@@ -47,6 +47,13 @@ func (s *Server) hostPermission(u User, hostID, need string) bool {
 	if isAdminRole(u.Role) {
 		return true
 	}
+	// A revoked host is gone for everyone but an administrator. Revocation does
+	// not delete grants, so without this check a former grantee kept read access
+	// to host inventory, policy roots and host audit through the detail view.
+	host, err := s.store.HostByID(hostID)
+	if err != nil || host.RevokedAt != nil {
+		return false
+	}
 	// A viewer never gains write capabilities through a grant, even if an
 	// administrator stored one; docs/ADMIN.md defines viewer as read-only.
 	if u.Role == "viewer" && need != "view" && need != "read_transcript" {
@@ -64,12 +71,11 @@ func (s *Server) hostPermission(u User, hostID, need string) bool {
 	}
 	s.permMu.Unlock()
 
-	allowed := false
-	host, err := s.store.HostByID(hostID)
-	if err == nil && host.OwnerID == u.ID {
-		allowed = true
-	} else if perms, err := s.store.HostGrantPermissions(hostID, u.ID); err == nil {
-		allowed = grantAllows(perms, need) || (need == "view" && perms != "")
+	allowed := host.OwnerID == u.ID
+	if !allowed {
+		if perms, err := s.store.HostGrantPermissions(hostID, u.ID); err == nil {
+			allowed = grantAllows(perms, need) || (need == "view" && perms != "")
+		}
 	}
 
 	if allowed {
