@@ -543,6 +543,16 @@ func (r *StructuredRun) forkSession(sourceID string) (string, error) {
 }
 
 func (r *StructuredRun) Prompt(text string, options *protocol.PromptOptions) error {
+	// A prompt that arrives around run.stop must not start another agent turn.
+	// The ACP driver already checks this; without it a shared OpenCode desktop
+	// service (which Stop deliberately leaves running) would still accept the
+	// prompt after the user stopped the run.
+	r.mu.Lock()
+	closed := r.closed
+	r.mu.Unlock()
+	if closed {
+		return errors.New("run is closed")
+	}
 	if options != nil {
 		if options.Model != "" {
 			model := map[string]any{"id": options.Model, "providerID": options.Provider}

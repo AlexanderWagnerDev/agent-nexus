@@ -2,8 +2,10 @@ package host
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +29,34 @@ func TestCmdUnsafe(t *testing.T) {
 		if bad, ok := cmdUnsafe([]string{"--flag", arg}); !ok || bad != arg {
 			t.Errorf("cmdUnsafe(%q) = %q, %v; want %q, true", arg, bad, ok, arg)
 		}
+	}
+}
+
+func TestCommandForQuotesSpacedCmdPath(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip(".cmd launchers only run on Windows")
+	}
+	// Regression: cmd.exe /S strips the outermost quote pair, so a shim path
+	// with a space was split at the first space and the launcher failed with
+	// "C:\Program" is not recognized.
+	dir := filepath.Join(t.TempDir(), "cmd space test")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shim := filepath.Join(dir, "hello.cmd")
+	if err := os.WriteFile(shim, []byte("@echo off\r\necho ARGS:%*\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	name, args, err := commandFor(shim, []string{"one", "two words"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("spaced .cmd launcher failed: %v: %s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "ARGS:one two words" {
+		t.Fatalf("launcher output = %q", got)
 	}
 }
 
