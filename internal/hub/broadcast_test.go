@@ -373,15 +373,36 @@ func TestHostViewerGetsRunStateButNotRunErrors(t *testing.T) {
 func TestPasskeyChallengesAreBoundedPerUser(t *testing.T) {
 	var store passkeySessionStore
 	store.data = map[string]passkeySession{}
+	ids := make([]string, 0, maxPasskeySessionsPerUser+1)
 	for i := 0; i < maxPasskeySessionsPerUser; i++ {
-		if _, err := store.put(passkeySession{userID: "user-a", kind: "login"}); err != nil {
+		id, err := store.put(passkeySession{userID: "user-a", kind: "login"})
+		if err != nil {
 			t.Fatalf("challenge %d: %v", i, err)
 		}
+		ids = append(ids, id)
 	}
-	if _, err := store.put(passkeySession{userID: "user-a", kind: "login"}); err == nil {
-		t.Fatal("per-user challenge cap was not enforced")
+	// A caller of a login challenge is unauthenticated and picks the username,
+	// so a full per-user budget must evict this user's oldest challenge instead
+	// of refusing the new one; otherwise an attacker could lock the real user
+	// out of passkey login and step-up for five minutes.
+	if _, err := store.put(passkeySession{userID: "user-a", kind: "login"}); err != nil {
+		t.Fatalf("per-user cap refused a new challenge instead of evicting: %v", err)
+	}
+	if _, ok := store.take(ids[0], "login"); ok {
+		t.Fatal("the oldest challenge was not evicted")
 	}
 	if _, err := store.put(passkeySession{userID: "user-b", kind: "login"}); err != nil {
 		t.Fatalf("another user was blocked: %v", err)
+	}
+	store.mu.Lock()
+	perUser := 0
+	for _, sess := range store.data {
+		if sess.userID == "user-a" {
+			perUser++
+		}
+	}
+	store.mu.Unlock()
+	if perUser > maxPasskeySessionsPerUser {
+		t.Fatalf("user-a kept %d challenges, cap is %d", perUser, maxPasskeySessionsPerUser)
 	}
 }
