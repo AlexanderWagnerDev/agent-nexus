@@ -86,6 +86,22 @@ test('renders nested task lists', () => {
   assert.ok(html.includes('task-check">x'));
 });
 
+test('renders long bracket runs without quadratic backtracking', () => {
+  // The link regex used `[^\]]+`; a run of thousands of "[" made it backtrack
+  // quadratically and froze the browser tab while rendering one message.
+  const started = Date.now();
+  const html = renderMarkdown(`${'['.repeat(40000)}](https://example.com`);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 3000, `rendering took ${elapsed} ms`);
+  assert.ok(html.includes('example.com') || html.length > 0);
+});
+
+test('still renders links next to bracket-heavy text', () => {
+  const html = renderMarkdown(`${'['.repeat(500)} [docs](https://example.com/a)`);
+  assert.ok(html.includes('href="https://example.com/a"'), html.slice(0, 200));
+  assert.ok(html.includes('docs</a>'));
+});
+
 test('parses JSON tool input and summarises a shell command', () => {
   const described = describeTool('bash', '{"command":"npm test","description":"Run tests"}');
   assert.equal(described.kind, 'terminal');
