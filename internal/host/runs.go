@@ -524,44 +524,18 @@ func commandFor(path string, args []string) (string, []string, error) {
 		if comspec == "" {
 			comspec = "cmd.exe"
 		}
-		// cmd.exe /S strips the outermost quote pair, so a plain quoted path is
-		// split at the first space ("C:\Program" is not recognized) and Go's own
-		// backslash quoting is not understood by cmd. Escape cmd's separators
-		// with '^' and pass the whole line as one token instead: a line that
-		// contains a space is quoted by Go, /S removes that pair, and the carets
-		// keep the path and each argument as one literal token.
-		// cmdUnsafe has already rejected quotes, '%' and the other metacharacters
-		// that cannot be expressed this way.
-		return comspec, []string{"/D", "/S", "/C", cmdEscapedLine(path, args)}, nil
+		// Known limitation: cmd.exe /S strips the outermost quote pair, so a shim
+		// under a path with a space (C:\Program Files\...) is split at the first
+		// space. Go's argv quoting cannot express the form cmd needs, and the
+		// caret-escaped alternative preserves the path but loses per-argument
+		// quoting when a shim forwards %*. Fixing this needs SysProcAttr.CmdLine
+		// at every start site; until then the plain form is kept because it does
+		// not silently merge arguments.
+		return comspec, append([]string{"/D", "/S", "/C", path}, args...), nil
 	case ".ps1":
 		return powerShellPath(), append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, args...), nil
 	}
 	return path, args, nil
-}
-
-// cmdEscapedLine joins one command and its arguments into a single cmd.exe
-// token, escaping the characters cmd treats as separators.
-func cmdEscapedLine(path string, args []string) string {
-	parts := make([]string, 0, len(args)+1)
-	parts = append(parts, cmdEscapeToken(path))
-	for _, arg := range args {
-		parts = append(parts, cmdEscapeToken(arg))
-	}
-	return strings.Join(parts, " ")
-}
-
-// cmdEscapeToken escapes cmd.exe separators inside one token. The check in
-// cmdUnsafe guarantees no quote, '%' or control character reaches this point.
-func cmdEscapeToken(value string) string {
-	var b strings.Builder
-	for _, r := range value {
-		switch r {
-		case ' ', '\t', '(', ')', ',', ';', '=', '&', '|', '<', '>', '^':
-			b.WriteRune('^')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }
 
 // powerShellPath prefers PowerShell 7 and falls back to Windows PowerShell
