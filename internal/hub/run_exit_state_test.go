@@ -79,6 +79,30 @@ func TestStopBeforeRunStartedStaysStopping(t *testing.T) {
 	}
 }
 
+// A run.started that arrives after the run was closed (start timeout, host
+// loss) must not turn the in-memory state and its task back to running.
+func TestLateRunStartedDoesNotResurrectAFinishedRun(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	hostID := newRunForExitTest(t, hub, "run-late-start")
+	hub.server.setRunState("run-late-start", protocol.StateFailed)
+
+	hub.server.handleHostMessage(context.Background(), &hostConn{id: hostID}, protocol.Envelope{
+		Type: "run.started", RunID: "run-late-start",
+	})
+
+	rs := hub.server.runState("run-late-start")
+	rs.mu.Lock()
+	state := rs.state
+	rs.mu.Unlock()
+	if state != protocol.StateFailed {
+		t.Fatalf("late run.started changed the in-memory state to %q", state)
+	}
+	run, _, err := hub.store.RunByID("run-late-start")
+	if err != nil || run.State != protocol.StateFailed || run.EndedAt == nil {
+		t.Fatalf("late run.started rewrote the run: %+v (%v)", run, err)
+	}
+}
+
 // Stopping a delegated run must not complete the task or unblock its
 // dependents.
 func TestStoppedRunCancelsDelegatedTask(t *testing.T) {
