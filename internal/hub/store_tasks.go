@@ -334,16 +334,24 @@ func (s *Store) TaskDependents(taskID string) ([]protocol.TaskRef, error) {
 
 // AddTaskDependency rejects a dependency that would create a cycle. The
 // recursive query follows existing dependency edges from the proposed parent.
+// The check and the insert share one transaction: two concurrent requests
+// (A depends on B, B depends on A) would otherwise both pass the check and
+// leave a cycle that keeps both tasks blocked forever.
 func (s *Store) AddTaskDependency(taskID, dependsOn string) error {
 	if taskID == dependsOn {
 		return errors.New("a task cannot depend on itself")
 	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var exists int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM tasks WHERE id IN (?,?)`, taskID, dependsOn).Scan(&exists); err != nil || exists != 2 {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE id IN (?,?)`, taskID, dependsOn).Scan(&exists); err != nil || exists != 2 {
 		return errors.New("task not found")
 	}
 	var cycle int
-	if err := s.db.QueryRow(`WITH RECURSIVE chain(id) AS (
+	if err := tx.QueryRow(`WITH RECURSIVE chain(id) AS (
 		SELECT depends_on FROM task_dependencies WHERE task_id=?
 		UNION
 		SELECT d.depends_on FROM task_dependencies d JOIN chain c ON d.task_id=c.id
@@ -353,7 +361,10 @@ func (s *Store) AddTaskDependency(taskID, dependsOn string) error {
 	if cycle > 0 {
 		return errors.New("dependency would create a cycle")
 	}
-	if _, err := s.db.Exec(`INSERT OR IGNORE INTO task_dependencies(task_id,depends_on) VALUES(?,?)`, taskID, dependsOn); err != nil {
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO task_dependencies(task_id,depends_on) VALUES(?,?)`, taskID, dependsOn); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	s.PropagateTaskReadiness()
