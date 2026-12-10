@@ -91,14 +91,21 @@ func (s *Store) CountActiveRuns() (int, error) {
 	return n, err
 }
 
-func (s *Store) UpdateRunState(id, state string) {
+// UpdateRunState applies one state change and reports whether the database
+// accepted it. A non-terminal state is refused by the WHERE clause once the
+// run has an end time, so a caller cannot reopen a finished run through a
+// check-then-act race. Only AdoptRunState may reopen one.
+func (s *Store) UpdateRunState(id, state string) bool {
 	if state == protocol.StateExited || state == protocol.StateFailed || state == protocol.StateCompleted {
-		s.db.Exec(`UPDATE runs SET state=?, ended_at=? WHERE id=?`, state, ms(time.Now()), id)
-		return
+		_, err := s.db.Exec(`UPDATE runs SET state=?, ended_at=? WHERE id=?`, state, ms(time.Now()), id)
+		return err == nil
 	}
-	// Only AdoptRunState may reopen a finished run; a late event or a stale
-	// caller must not turn a run with an end time back into a live one.
-	s.db.Exec(`UPDATE runs SET state=? WHERE id=? AND ended_at IS NULL`, state, id)
+	res, err := s.db.Exec(`UPDATE runs SET state=? WHERE id=? AND ended_at IS NULL`, state, id)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
 }
 
 // RecoverStaleRuns closes runs that a previous hub process left active. The
