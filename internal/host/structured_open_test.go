@@ -221,9 +221,14 @@ func TestServerPasswordAndEnvReplacement(t *testing.T) {
 
 func TestStructuredRunStopAndApproval(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
-	var replied string
+	var replied, decision string
 	run, _ := newStructuredTestRun(t, func(w http.ResponseWriter, r *http.Request) {
 		replied = r.URL.Path
+		var body struct {
+			Decision string `json:"decision"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		decision = body.Decision
 		w.WriteHeader(http.StatusOK)
 	})
 	cancelled := false
@@ -236,6 +241,18 @@ func TestStructuredRunStopAndApproval(t *testing.T) {
 	}
 	if !strings.Contains(replied, "/permission/a1/reply") {
 		t.Fatalf("approval path: %s", replied)
+	}
+	if decision != "reject" {
+		t.Fatalf("reject was sent as %q", decision)
+	}
+	// An unrecognized decision (a buggy or compromised hub, or a future value)
+	// must never be turned into an allow.
+	run.approvals["a2"] = time.AfterFunc(time.Hour, func() {})
+	if err := run.ReplyApproval("a2", "cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if decision != "reject" {
+		t.Fatalf("unknown decision %q was mapped to %q", "cancel", decision)
 	}
 	run.Stop()
 	run.Stop()

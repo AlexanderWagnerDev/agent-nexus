@@ -693,12 +693,15 @@ func (r *StructuredRun) ReplyApproval(id, decision string) error {
 		delete(r.approvals, id)
 	}
 	r.mu.Unlock()
-	reply := "once"
+	// Only the three decisions the UI can send grant anything. The hub
+	// validates its own values, but host policy must not depend on the hub: an
+	// unknown or future value must never turn into an allow.
+	reply := "reject"
 	switch decision {
+	case "once":
+		reply = "once"
 	case "always":
 		reply = "always"
-	case "reject", "deny":
-		reply = "reject"
 	}
 	_, _, err := r.request(context.Background(), http.MethodPost,
 		"/api/session/"+url.PathEscape(r.sessionID)+"/permission/"+url.PathEscape(id)+"/reply",
