@@ -328,9 +328,16 @@ export function renderMarkdown(source) {
   const body = [];
   let fenced = false;
   for (const line of String(source ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    // Mirror renderBlocks' fence rules exactly: a fence opens with an optional
+    // language and closes only when nothing but whitespace follows the
+    // backticks. A line like "```text" inside a block is code, not a closer.
+    if (fenced) {
+      if (/^\s*```\s*$/.test(line)) fenced = false;
+    } else if (/^\s*```([\w+#.-]*)\s*$/.test(line)) {
+      fenced = true;
+    }
     // A "[^1]: ..." line inside a fenced code block is code, not a footnote
     // definition; removing it emptied the block and added a footnote section.
-    if (/^\s*```/.test(line)) fenced = !fenced;
     const definition = !fenced && line.match(/^\[\^([A-Za-z0-9_.-]+)\]:\s*(.*)$/);
     if (definition) {
       defs.set(definition[1], definition[2]);
