@@ -295,7 +295,10 @@ export async function pageHostDetail(id) {
   let refreshTimer = null;
   const scheduleRefresh = () => {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => pageHostDetail(h.id).catch(() => {}), 800);
+    refreshTimer = setTimeout(() => {
+      // A pending refresh must not repaint the host page over a newer route.
+      if (pageGen === state.pageGen) pageHostDetail(h.id).catch(() => {});
+    }, 800);
   };
   const handler = (msg) => {
     if (msg.type === 'host.updated' && (!msg.host || msg.host.id === h.id)) scheduleRefresh();

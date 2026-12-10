@@ -765,6 +765,16 @@ export async function pageStructuredRun(id, run) {
       approval.querySelectorAll('.approval-actions button').forEach((button) => { button.disabled = false; });
       noteText(msg.error, true);
       toast(msg.error, true);
+      // The prompt was echoed and the draft cleared optimistically; a hub-side
+      // rejection (for example "prompt is too large") must give the text back
+      // instead of losing it. A delivered prompt clears lastPrompt when the
+      // agent starts.
+      if (lastPrompt && !textarea.value) {
+        textarea.value = lastPrompt.text;
+        storeSet(draftKey(id), lastPrompt.text);
+        autosize();
+        lastPrompt = null;
+      }
     }
     if (msg.type === 'run.state') {
       const epochChanged = Boolean(msg.epoch && runEpoch && msg.epoch !== runEpoch);
@@ -1364,6 +1374,14 @@ export async function pageStructuredRun(id, run) {
 
   sendSubscribe();
   await loadHistory().catch(() => {});
+  if (pageGen !== state.pageGen) {
+    // The user navigated away while the transcript was loading. Do not start
+    // this run's timers or overwrite the new page's cleanup with stale work.
+    clearInterval(gitTimer);
+    document.removeEventListener('keydown', shortcutHandler);
+    try { recognition?.stop(); } catch { /* not running */ }
+    return;
+  }
   if (run.pending_approval) showApproval(run.pending_approval);
   loadRunOptions().catch(() => {});
   const timer = setInterval(() => {
