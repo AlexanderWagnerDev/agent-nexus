@@ -102,11 +102,15 @@ func saveUpdateState(state updateState) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	tmp, err := writeTempFile(filepath.Dir(path), filepath.Base(path)+".tmp-*", data, 0o600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // UpdateState is the persisted updater snapshot exposed to the CLI.
