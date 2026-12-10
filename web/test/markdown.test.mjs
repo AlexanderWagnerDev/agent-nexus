@@ -127,6 +127,14 @@ test('does not treat a footnote definition inside a code fence as a footnote', (
   assert.ok(!html.includes('class="footnotes"'), html);
 });
 
+test('a fence line with trailing text does not end a code block', () => {
+  // renderBlocks only closes on "```" alone; the footnote pre-pass must use
+  // the same rule, or a definition after the block is swallowed.
+  const html = renderMarkdown('```bash\n```text\n```\n[^1]: source\na claim[^1]');
+  assert.ok(html.includes('class="footnotes"'), html);
+  assert.ok(html.includes('<li id="fn-1">'), html);
+});
+
 test('still renders links next to bracket-heavy text', () => {
   // A long run of "[" must not swallow the link that follows. The renderer
   // falls back to the autolinker for the bare URL, which is still a link.
