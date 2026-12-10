@@ -3,7 +3,9 @@ package host
 import (
 	"encoding/base64"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +199,44 @@ func TestEnsureAttachmentBaseRejectsNonDirectory(t *testing.T) {
 	if err := ensureAttachmentBase(base); err == nil {
 		t.Fatal("attachment base that is a regular file was accepted")
 	}
+}
+
+func TestCleanupPromptAttachmentsRefusesSymlinkedBase(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", root)
+	t.Setenv("TMP", root)
+	t.Setenv("TEMP", root)
+	victim := filepath.Join(root, "victim")
+	runDir := filepath.Join(victim, "run-1")
+	if err := os.MkdirAll(runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(root, "agentnexus-attachments")
+	makeDirLinkOrSkip(t, victim, base)
+	// Regression: RemoveAll follows an intermediate symlink/junction, so a
+	// pre-created base used to delete <victim>/<run id> when the run ended.
+	cleanupPromptAttachments("run-1")
+	if _, err := os.Stat(runDir); err != nil {
+		t.Fatal("cleanup followed a linked base and deleted outside the staging area")
+	}
+}
+
+// makeDirLinkOrSkip creates a directory link at link pointing to target. It
+// uses a Windows junction when symlink creation is not permitted (the default
+// without Developer Mode or elevation).
+func makeDirLinkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err == nil {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err == nil {
+			return
+		} else {
+			t.Skipf("links are not available here: %v %s", err, strings.TrimSpace(string(out)))
+		}
+	}
+	t.Skip("links are not available here")
 }
 
 func TestAttachmentBaseIsAPlainDirectory(t *testing.T) {
