@@ -705,6 +705,9 @@ export async function pageStructuredRun(id, run) {
         break;
       }
       case 'run.state':
+        // A delivered prompt made the run active; an approval error from here
+        // on must not restore the already-sent prompt into the composer.
+        if (event.state === 'running') lastPrompt = null;
         setState(event.state);
         noteText(event.state === 'idle' ? t('Idle — ready for your next message') : t('Agent status: {state}', { state: t(event.state.replaceAll('_', ' ')) }), event.state === 'running');
         break;
@@ -791,6 +794,8 @@ export async function pageStructuredRun(id, run) {
         sendSubscribe();
         refreshTranscript();
       }
+      // Same as the run.state event above: the prompt reached the agent.
+      if (msg.state === 'running') lastPrompt = null;
       setState(msg.state);
       noteText(msg.state === 'idle' ? t('Idle — ready for your next message') : t('Agent status: {state}', { state: t(msg.state.replaceAll('_', ' ')) }), msg.state === 'running');
     }
