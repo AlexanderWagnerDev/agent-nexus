@@ -30,3 +30,18 @@ test('parses a diffstat into file rows with additions and deletions', () => {
   assert.match(stat.summary, /2 files changed/);
   assert.equal(parseDiffStat(''), null);
 });
+
+test('parses a pathological diffstat line in linear time', () => {
+  // The old lazy regex rescanned the tail after every position of the "|"
+  // remainder: 100 KiB took more than 16 seconds. The host caps a stat view at
+  // 100 KiB, so this is the worst input it can forward.
+  const started = Date.now();
+  assert.equal(parseDiffStat('x |' + ' '.repeat(100000) + 'z'), null);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `parsing took ${elapsed} ms`);
+});
+
+test('keeps the last pipe when a file name contains one', () => {
+  const stat = parseDiffStat(' src/a|b.go | 3 ++-\n');
+  assert.deepEqual(stat.rows[0], { file: 'src/a|b.go', changes: 3, additions: 2, deletions: 1 });
+});

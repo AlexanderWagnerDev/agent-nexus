@@ -158,12 +158,20 @@ export function parseDiffStat(text) {
       summary = line;
       continue;
     }
-    const match = line.match(/^(.*?)\s*\|\s*(\d+)\s*([+\-]+)?$/);
+    // Split at the last "|" instead of a lazy regex. A line with one "|" and a
+    // long tail made the old pattern rescan the tail at every position
+    // (quadratic, seconds for a 100 KiB line from a hostile repository path).
+    // The first "|" whose remainder is "count marks" is always the last one,
+    // because a matching remainder cannot contain another "|".
+    const bar = line.lastIndexOf('|');
+    if (bar < 0) continue;
+    const tail = line.slice(bar + 1).trim();
+    const match = tail.match(/^(\d+)\s*([+\-]+)?$/);
     if (!match) continue;
-    const marks = match[3] || '';
+    const marks = match[2] || '';
     rows.push({
-      file: match[1].trim(),
-      changes: Number(match[2]),
+      file: line.slice(0, bar).trim(),
+      changes: Number(match[1]),
       additions: (marks.match(/\+/g) || []).length,
       deletions: (marks.match(/-/g) || []).length,
     });
