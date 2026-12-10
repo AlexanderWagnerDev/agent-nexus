@@ -140,6 +140,50 @@ func TestHostWebSocketRequiresConfirmation(t *testing.T) {
 	}
 }
 
+func TestHostRevokedDuringHandshakeIsRejected(t *testing.T) {
+	hub := newSetupHub(t)
+	owner, _ := hub.store.UserByUsername("owner")
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostID, err := hub.store.CreateHost(owner.ID, "revoked-mid-handshake", public, "linux", "amd64", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hub.store.CreateHostConfirmation(hostID, "555-666"); err != nil {
+		t.Fatal(err)
+	}
+	if err := hub.store.ConfirmHost(owner.ID, hostID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, wsURL(hub, "/v1/host/connect?host_id="+hostID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(websocket.StatusNormalClosure, "done")
+	hello := hub.readEnvelope(t, conn, 5*time.Second)
+	// Revoke after the pre-handshake check but before the signed auth reply:
+	// the handshake window must not be a way around the revocation.
+	if err := hub.store.RevokeHostByID(hostID); err != nil {
+		t.Fatal(err)
+	}
+	signature := base64.StdEncoding.EncodeToString(ed25519.Sign(private, []byte(hello.Nonce)))
+	hub.writeEnvelope(t, conn, protocol.Envelope{
+		Type: "auth", Protocol: protocol.Version, Signature: signature,
+		HostName: "revoked-mid-handshake", OS: "linux", Arch: "amd64", Version: "alpha",
+	})
+	reply := hub.readEnvelope(t, conn, 5*time.Second)
+	if reply.Type != "auth.error" || !strings.Contains(reply.Error, "revoked") {
+		t.Fatalf("revoked host completed the handshake: %+v", reply)
+	}
+	if hub.server.hostOnline(hostID) {
+		t.Fatal("revoked host was registered")
+	}
+}
+
 func TestClientWebSocketRequiresAuthAndRejectsForeignRun(t *testing.T) {
 	hub := newSetupHub(t)
 	base, _ := url.Parse(hub.http.URL)

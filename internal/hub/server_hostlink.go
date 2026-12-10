@@ -95,6 +95,13 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		_ = writeWS(r.Context(), ws, protocol.Envelope{Type: "auth.error", Error: "protocol version mismatch", Reason: "upgrade the host daemon"})
 		return
 	}
+	// The revocation and disable checks above ran before the up-to-15-second
+	// handshake. Re-read the host so a revocation or disable that happened in
+	// between cannot be bypassed by holding the socket open until auth.
+	if current, err := s.store.HostByID(hostID); err != nil || current.RevokedAt != nil || current.DisabledAt != nil {
+		_ = writeWS(r.Context(), ws, protocol.Envelope{Type: "auth.error", Error: "host is revoked or disabled"})
+		return
+	}
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -323,8 +330,11 @@ func (s *Server) handleHostMessage(ctx context.Context, hc *hostConn, msg protoc
 		}
 		// A stop that arrived before the host registered the process is
 		// applied immediately after run.started. Keep "stopping" sticky so the
-		// exit of the process it kills is not classified as a crash.
-		if run, _, err := s.store.RunByID(msg.RunID); err == nil && run.State == protocol.StateStopping {
+		// exit of the process it kills is not classified as a crash. A run
+		// that already ended (start timeout, stop, host loss) must not be
+		// resurrected in memory while its row stays closed; a reconnect
+		// re-adopts live runs through active_runs instead.
+		if run, _, err := s.store.RunByID(msg.RunID); err == nil && (run.State == protocol.StateStopping || terminalRunState(run.State)) {
 			break
 		}
 		s.setRunState(msg.RunID, protocol.StateRunning)
