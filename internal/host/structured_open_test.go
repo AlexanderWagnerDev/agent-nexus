@@ -247,9 +247,14 @@ func TestStructuredRunStopAndApproval(t *testing.T) {
 	}
 	// An unrecognized decision (a buggy or compromised hub, or a future value)
 	// must never be turned into an allow.
+	decision = ""
+	replied = ""
 	run.approvals["a2"] = time.AfterFunc(time.Hour, func() {})
 	if err := run.ReplyApproval("a2", "cancel"); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(replied, "/permission/a2/reply") {
+		t.Fatalf("second approval path: %q", replied)
 	}
 	if decision != "reject" {
 		t.Fatalf("unknown decision %q was mapped to %q", "cancel", decision)
