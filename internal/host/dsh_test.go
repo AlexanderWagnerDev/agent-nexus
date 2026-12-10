@@ -117,3 +117,55 @@ func TestDSHBuildCommandExplainsNoTerminalResume(t *testing.T) {
 		t.Fatal("resume without a terminal command was accepted")
 	}
 }
+
+// writeZstdLines writes a zstd-compressed JSONL journal.
+func writeZstdLines(t *testing.T, path string, lines []string) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw, err := zstd.NewWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := zw.Write([]byte(strings.Join(lines, "\n") + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDSHDoesNotTrustTraversalSessionIDs(t *testing.T) {
+	a := dshFixture(t)
+	// The journal is store content, not a trusted id source: a header id with
+	// path separators must not become the advertised native id or a glob path.
+	workspace := filepath.Join(a.root, "wd_demo_abc", "session-1")
+	writeZstdLines(t, filepath.Join(workspace, "session.v4.jsonl.zstd"), []string{
+		`{"type":"session","version":4,"id":"../../outside","createdAt":1767323040000,"cwd":"/work/dsh"}`,
+		`{"type":"user/message","seq":0,"time":1767323040100,"data":{"role":"user","content":[{"type":"text","text":"inside"}]}}`,
+	})
+	// A matching journal one level above the store root would be reachable
+	// through the glob root/*/../../outside/session*.
+	outside := filepath.Join(filepath.Dir(a.root), "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeZstdLines(t, filepath.Join(outside, "session.v4.jsonl.zstd"), []string{
+		`{"type":"session","version":4,"id":"../../outside","createdAt":1767323040000,"cwd":"/work/dsh"}`,
+		`{"type":"user/message","seq":0,"time":1767323040100,"data":{"role":"user","content":[{"type":"text","text":"outside the store"}]}}`,
+	})
+	sessions, err := a.ListSessions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range sessions {
+		if s.NativeID == "../../outside" {
+			t.Fatalf("a path traversal id was advertised: %+v", s)
+		}
+	}
+	if _, err := a.Transcript(context.Background(), "../../outside", 0, 10); err == nil {
+		t.Fatal("a transcript outside the store was readable through a traversal id")
+	}
+}
