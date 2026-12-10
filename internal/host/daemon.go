@@ -178,25 +178,28 @@ func (d *Daemon) currentHostname() string {
 // rename in the hub is not reverted on every reconnect.
 func (d *Daemon) syncHostname() bool {
 	current := strings.TrimSpace(ReadHostname())
-	if current == "" || current == d.currentHostname() {
+	if current == "" {
 		return false
 	}
-	previous := d.currentHostname()
-	d.hostname.Store(current)
-	d.log.Info("hostname changed", "old", previous, "new", current)
+	changed := current != d.currentHostname()
+	if changed {
+		d.log.Info("hostname changed", "old", d.currentHostname(), "new", current)
+		d.hostname.Store(current)
+	}
+	// Persist even when the handshake name did not change: a save that failed
+	// on an earlier tick (config temporarily unreadable) is retried instead of
+	// waiting for the next hostname change. Reload from disk instead of
+	// copying d.cfg: connect() pins the hub key into d.cfg on another
+	// goroutine, and a whole-struct copy would race.
 	d.hostnameSaveMu.Lock()
-	// Reload from disk instead of copying d.cfg: connect() pins the hub key
-	// into d.cfg on another goroutine, and a whole-struct copy would race.
-	if cfg, err := LoadConfig(); err == nil {
+	if cfg, err := LoadConfig(); err == nil && cfg.HostName != current {
 		cfg.HostName = current
 		if err := SaveConfig(cfg); err != nil {
 			d.log.Warn("cannot persist the hostname", "error", err)
 		}
-	} else {
-		d.log.Warn("cannot reload the config to persist the hostname", "error", err)
 	}
 	d.hostnameSaveMu.Unlock()
-	return true
+	return changed
 }
 
 // hostnameLoop notices a rename while connected. A reconnect makes the next
