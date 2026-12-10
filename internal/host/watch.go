@@ -274,7 +274,7 @@ func pathWithin(root, path string) bool {
 }
 
 func startsWithDotDot(rel string) bool {
-	return len(rel) >= 2 && rel[0] == '.' && rel[1] == '.'
+	return rel == ".." || len(rel) > 2 && rel[0] == '.' && rel[1] == '.' && os.IsPathSeparator(rel[2])
 }
 
 func (w *storeWatcher) sortHot() []string {
