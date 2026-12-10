@@ -179,6 +179,12 @@ func TestHostRevokedDuringHandshakeIsRejected(t *testing.T) {
 	if reply.Type != "auth.error" || !strings.Contains(reply.Error, "revoked") {
 		t.Fatalf("revoked host completed the handshake: %+v", reply)
 	}
+	// The handler unregisters the connection on its way out; the reply can be
+	// read before that defer ran, so wait for it instead of asserting once.
+	deadline := time.Now().Add(5 * time.Second)
+	for hub.server.hostOnline(hostID) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if hub.server.hostOnline(hostID) {
 		t.Fatal("revoked host was registered")
 	}

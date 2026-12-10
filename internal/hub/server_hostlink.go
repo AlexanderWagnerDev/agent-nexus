@@ -95,19 +95,20 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		_ = writeWS(r.Context(), ws, protocol.Envelope{Type: "auth.error", Error: "protocol version mismatch", Reason: "upgrade the host daemon"})
 		return
 	}
-	// The revocation and disable checks above ran before the up-to-15-second
-	// handshake. Re-read the host so a revocation or disable that happened in
-	// between cannot be bypassed by holding the socket open until auth.
-	if current, err := s.store.HostByID(hostID); err != nil || current.RevokedAt != nil || current.DisabledAt != nil {
-		_ = writeWS(r.Context(), ws, protocol.Envelope{Type: "auth.error", Error: "host is revoked or disabled"})
-		return
-	}
-
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	hc := &hostConn{id: hostID, ws: ws, send: make(chan protocol.Envelope, hostSendQueue), done: make(chan struct{}), signer: s.signer}
 	s.registerHost(hc)
 	defer s.unregisterHost(hostID, hc)
+	// The revoked/disabled check at the top ran before the up-to-15-second
+	// handshake. Register first and verify again: a revocation in between
+	// either finds this connection (and drops it) or is visible here, and a
+	// rejection cannot close a newer connection because unregisterHost only
+	// acts on the connection it owns.
+	if current, err := s.store.HostByID(hostID); err != nil || current.RevokedAt != nil || current.DisabledAt != nil {
+		_ = writeWS(ctx, ws, protocol.Envelope{Type: "auth.error", Error: "host is revoked or disabled"})
+		return
+	}
 	go hc.runWriter(ctx)
 
 	// The hub-side name stays authoritative for administrator renames. The
