@@ -12,7 +12,7 @@ globalThis.localStorage = {
 const { state } = await import('../assets/state.js');
 const { describeTool } = await import('../assets/chat-format.js');
 const {
-  reasoningHtml, renderTranscriptMessage, renderTranscriptMessages, setTranscriptDetail, toolCardHtml,
+  reasoningHtml, renderTranscriptMessage, renderTranscriptMessages, renderUserText, setTranscriptDetail, toolCardHtml,
   transcriptDetail, transcriptDetailOptions,
 } = await import('../assets/components/transcript.js');
 
@@ -84,4 +84,28 @@ test('a tool call keeps its own output when no separate result row follows', () 
     tool_input: '{"command":"echo hi"}', tool_output: 'hi', tool_call_id: 'call_2',
   }]);
   assert.match(html, /<pre class="tool-output">hi<\/pre>/);
+});
+
+test('renders pathological tag runs in linear time', () => {
+  // [^>]* rescanned the whole tail at every "<image"/"<mention" when no ">"
+  // followed: 120 KiB took seconds. A tag cannot contain "<", so the bounded
+  // class fails in constant time per position.
+  const started = Date.now();
+  const mention = renderUserText('<mention'.repeat(20000));
+  const image = renderUserText('<image'.repeat(20000));
+  const elapsed = Date.now() - started;
+  assert.ok(mention.includes('&lt;mention'.repeat(20000)));
+  assert.ok(image.includes('&lt;image'.repeat(20000)));
+  assert.ok(!mention.includes('<mention'));
+  assert.ok(elapsed < 1000, `rendering took ${elapsed} ms`);
+});
+
+test('extracts attachment chips from image and mention tags', () => {
+  const image = renderUserText('<image name="shot.png" path="/tmp/01-shot.png">look');
+  assert.match(image, /inline-attachment/);
+  assert.match(image, /shot\.png/);
+  assert.match(image, /look/);
+  const mention = renderUserText('<mention name="src/app.js">review');
+  assert.match(mention, /src\/app\.js/);
+  assert.match(mention, /review/);
 });

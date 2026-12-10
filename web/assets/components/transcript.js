@@ -57,18 +57,18 @@ export function inlineAttachmentLabel(name, path) {
 export function renderUserText(raw) {
   let text = String(raw || '');
   const attachments = [];
-  text = text.replace(/<image\b[^>]*>/gi, (tag) => {
+  text = text.replace(/<image\b[^<>]*>/gi, (tag) => {
     const name = (tag.match(/name="([^"]*)"/i) || [])[1] || '';
     const file = (tag.match(/path="([^"]*)"/i) || [])[1] || '';
     attachments.push(inlineAttachmentLabel(name, file));
     return '';
   });
   text = text.replace(/<\/image>/gi, '');
-  text = text.replace(/<(mention|skill)\b[^>]*\bname="([^"]*)"[^>]*>/gi, (_, _kind, name) => {
+  text = text.replace(/<(mention|skill)\b[^<>]*\bname="([^"]*)"[^<>]*>/gi, (_, _kind, name) => {
     attachments.push(name);
     return '';
   });
-  text = text.replace(/<\/?mention[^>]*>/gi, '').replace(/<\/?skill[^>]*>/gi, '').trim();
+  text = text.replace(/<\/?mention[^<>]*>/gi, '').replace(/<\/?skill[^<>]*>/gi, '').trim();
   const chips = attachments.map((name) => `<span class="inline-attachment">${svgIcon('paperclip', 12)}${esc(name)}</span>`).join('');
   if (!text && !chips) return '';
   return `${chips}${text ? `<div class="user-text">${esc(text)}</div>` : ''}`;
