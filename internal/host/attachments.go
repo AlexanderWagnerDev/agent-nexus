@@ -313,5 +313,13 @@ func cleanupStaleAttachmentsIn(base string, maxAge time.Duration) {
 }
 
 func cleanupPromptAttachments(runID string) {
+	base := attachmentBase()
+	// Never recurse through a base that another local user pre-created as a
+	// symlink (or that is not a plain directory): RemoveAll follows an
+	// intermediate symlink and would delete directories outside the staging
+	// area. cleanupStaleAttachmentsIn has the same guard for the same reason.
+	if info, err := os.Lstat(base); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || secureDirOwner(base) != nil {
+		return
+	}
 	_ = os.RemoveAll(attachmentDir(runID))
 }
