@@ -770,9 +770,10 @@ export async function pageStructuredRun(id, run) {
       toast(msg.error, true);
       // The prompt was echoed and the draft cleared optimistically; a hub-side
       // rejection (for example "prompt is too large") must give the text back
-      // instead of losing it. A delivered prompt clears lastPrompt when the
-      // agent starts.
-      if (lastPrompt && !textarea.value) {
+      // instead of losing it. An approval error is about an approval, not about
+      // the prompt: the prompt may already be running (the run can already be
+      // active when it was sent), so it must not be restored for those.
+      if (lastPrompt && !textarea.value && !/approval/i.test(msg.error)) {
         textarea.value = lastPrompt.text;
         storeSet(draftKey(id), lastPrompt.text);
         autosize();
