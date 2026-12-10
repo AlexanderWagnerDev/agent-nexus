@@ -1287,7 +1287,10 @@ export function setLang(value) {
 
 export function t(text, vars) {
   const source = String(text ?? '');
-  const out = lang === 'de' ? (de[source] ?? source) : source;
+  // Own properties only: "constructor" or "__proto__" would otherwise resolve
+  // to an inherited non-string and break the replace below.
+  const translated = Object.hasOwn(de, source) ? de[source] : undefined;
+  const out = lang === 'de' ? (translated ?? source) : source;
   if (!vars) return out;
   return out.replace(/\{(\w+)\}/g, (_, key) => String(vars[key] ?? ''));
 }

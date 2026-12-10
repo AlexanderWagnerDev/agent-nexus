@@ -84,7 +84,11 @@ export const AGENTS = {
 };
 
 export function agentMeta(agent) {
-  return AGENTS[String(agent || '').toLowerCase()] || { label: agent || 'Agent', short: String(agent || '?').slice(0, 2).toUpperCase() };
+  const key = String(agent || '').toLowerCase();
+  // Host-reported names can be "__proto__" or "constructor"; an inherited
+  // property would return a non-entry object with undefined labels.
+  const meta = Object.hasOwn(AGENTS, key) ? AGENTS[key] : null;
+  return meta || { label: agent || 'Agent', short: String(agent || '?').slice(0, 2).toUpperCase() };
 }
 
 export function agentVersion(name, version) {
