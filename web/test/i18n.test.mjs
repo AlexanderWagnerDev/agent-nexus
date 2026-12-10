@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { t, setLang, pluralNoun, tp } from '../assets/i18n.js';
-import { countLabel } from '../assets/ui-format.js';
+import { agentMeta, countLabel } from '../assets/ui-format.js';
 
 test('falls back to English and interpolates', () => {
   setLang('en');
@@ -23,6 +23,22 @@ test('unknown language falls back to English', () => {
   setLang('fr');
   assert.equal(t('Home'), 'Home');
   setLang('en');
+});
+
+test('prototype keys are treated as plain text', () => {
+  setLang('de');
+  assert.equal(t('constructor'), 'constructor');
+  assert.equal(t('__proto__'), '__proto__');
+  assert.equal(t('constructor', { n: 1 }), 'constructor');
+  setLang('en');
+});
+
+test('agent names that collide with object properties fall back cleanly', () => {
+  for (const name of ['__proto__', 'constructor', 'toString']) {
+    const meta = agentMeta(name);
+    assert.equal(meta.label, name);
+    assert.equal(typeof meta.short, 'string');
+  }
 });
 
 test('uses Intl.PluralRules for English and German counts', () => {
