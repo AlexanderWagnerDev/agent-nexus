@@ -347,11 +347,43 @@ func SaveConfig(cfg Config) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// A fixed temp name let the daemon and a CLI invocation truncate each
+	// other's file and rename a mixed payload over the config. A unique name
+	// per writer keeps every rename a complete document.
+	tmp, err := writeTempFile(filepath.Dir(path), filepath.Base(path)+".tmp-*", data, 0o600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// writeTempFile writes data to a new uniquely named file in dir and returns
+// its path. The caller renames it into place or removes it.
+func writeTempFile(dir, pattern string, data []byte, mode os.FileMode) (string, error) {
+	file, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	path := file.Name()
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := file.Chmod(mode); err != nil {
+		file.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, nil
 }
 
 func (c Config) SigningKey() (ed25519.PrivateKey, error) {
