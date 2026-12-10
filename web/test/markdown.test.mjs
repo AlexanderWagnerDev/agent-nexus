@@ -96,6 +96,37 @@ test('renders long bracket runs without quadratic backtracking', () => {
   assert.ok(html.includes('example.com') || html.length > 0);
 });
 
+test('renders a very long bracket run in linear time', () => {
+  // Even excluding "]" from the label left up to 1000 characters scanned at
+  // every "[" position: 400 KiB took about four seconds. The label must not
+  // contain "[" either, or the scan restarts inside every bracket of the run.
+  const started = Date.now();
+  const html = renderMarkdown('['.repeat(400000));
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `rendering took ${elapsed} ms`);
+  assert.ok(html.includes('['.repeat(400000)));
+});
+
+test('renders long list continuations in linear time', () => {
+  // Appending a continuation line re-copied the growing item string, which
+  // was quadratic: 40k lines took seconds and the live chat re-renders while a
+  // message streams.
+  const lines = ['- item'];
+  for (let i = 0; i < 40000; i += 1) lines.push(`continuation ${i}`);
+  const started = Date.now();
+  const html = renderMarkdown(lines.join('\n'));
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `rendering took ${elapsed} ms`);
+  assert.ok(html.includes('continuation 39999'));
+});
+
+test('does not treat a footnote definition inside a code fence as a footnote', () => {
+  const html = renderMarkdown('```bash\n[^1]: echo not a footnote\n```');
+  assert.ok(html.includes('not a footnote'), html);
+  assert.ok(html.includes('md-code'), html);
+  assert.ok(!html.includes('class="footnotes"'), html);
+});
+
 test('still renders links next to bracket-heavy text', () => {
   // A long run of "[" must not swallow the link that follows. The renderer
   // falls back to the autolinker for the bare URL, which is still a link.

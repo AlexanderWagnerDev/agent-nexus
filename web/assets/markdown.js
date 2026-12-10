@@ -44,10 +44,12 @@ const KEYWORDS = {
 const LITERALS = new Set(['true', 'false', 'null', 'undefined', 'nil', 'None', 'True', 'False']);
 
 // A run of "[" characters used to make the link pattern backtrack
-// quadratically. The bounds keep the scan linear on escaped text; a label that
-// is short in the source but long after escaping is accepted by the raw check
-// in renderLink.
-const LINK_PATTERN = /\[([^\]\n]{1,1000})\]\((https?:\/\/[^\s)]{1,4096}|mailto:[^\s)]{1,4096})\)/g;
+// quadratically. The label cannot contain "]" anyway, and excluding "[" as
+// well makes a run of brackets fail in constant time per position instead of
+// scanning up to 1000 characters each time. The bounds keep the scan linear on
+// escaped text; a label that is short in the source but long after escaping is
+// accepted by the raw check in renderLink.
+const LINK_PATTERN = /\[([^\[\]\n]{1,1000})\]\((https?:\/\/[^\s)]{1,4096}|mailto:[^\s)]{1,4096})\)/g;
 const LINK_LABEL_MAX = 200;
 const LINK_URL_MAX = 2048;
 
@@ -163,13 +165,16 @@ function renderTable(header, rows, defs = null) {
 }
 
 function renderList(lines, ordered, defs = null) {
+  // Each item is a list of HTML fragments without its closing tag. Appending a
+  // fragment is O(1); the old code re-copied the whole growing item string for
+  // every continuation line, which was quadratic (a stack trace under one
+  // bullet froze the tab).
   const items = [];
   let nested = [];
   const flushNested = () => {
     if (!nested.length || !items.length) { nested = []; return; }
     const childOrdered = /^\s*\d+\.\s+/.test(nested[0]);
-    const child = renderList(nested, childOrdered, defs);
-    items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, `${child}</li>`);
+    items[items.length - 1].push(renderList(nested, childOrdered, defs));
     nested = [];
   };
   for (const line of lines) {
@@ -180,19 +185,20 @@ function renderList(lines, ordered, defs = null) {
         continue;
       }
       flushNested();
-      let text = marker[3];
+      const text = marker[3];
       const task = text.match(/^\[( |x|X)\]\s+(.*)$/);
       items.push(task
-        ? `<li class="task"><span class="task-check">${task[1].toLowerCase() === 'x' ? 'x' : ''}</span>${inline(task[2], defs)}</li>`
-        : `<li>${inline(text, defs)}</li>`);
+        ? [`<li class="task"><span class="task-check">${task[1].toLowerCase() === 'x' ? 'x' : ''}</span>${inline(task[2], defs)}`]
+        : [`<li>${inline(text, defs)}`]);
     } else if (nested.length) {
       nested.push(line);
     } else if (items.length) {
-      items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, `<br>${inline(line.trim(), defs)}</li>`);
+      items[items.length - 1].push(`<br>${inline(line.trim(), defs)}`);
     }
   }
   flushNested();
-  return ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`;
+  const tag = ordered ? 'ol' : 'ul';
+  return `<${tag}>${items.map((parts) => parts.join('') + '</li>').join('')}</${tag}>`;
 }
 
 // markdownMaxBlockquoteDepth bounds blockquote recursion. A transcript can
@@ -320,8 +326,12 @@ function inline(text, defs = null) {
 export function renderMarkdown(source) {
   const defs = new Map();
   const body = [];
+  let fenced = false;
   for (const line of String(source ?? '').replace(/\r\n?/g, '\n').split('\n')) {
-    const definition = line.match(/^\[\^([A-Za-z0-9_.-]+)\]:\s*(.*)$/);
+    // A "[^1]: ..." line inside a fenced code block is code, not a footnote
+    // definition; removing it emptied the block and added a footnote section.
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    const definition = !fenced && line.match(/^\[\^([A-Za-z0-9_.-]+)\]:\s*(.*)$/);
     if (definition) {
       defs.set(definition[1], definition[2]);
       continue;
