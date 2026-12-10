@@ -88,6 +88,37 @@ func TestTOTPEnrollmentRejectsSelfChosenSecret(t *testing.T) {
 	expectStatus(t, status, http.StatusOK, body, "hub-issued TOTP secret")
 }
 
+func TestLoginBoundsAttackerControlledUsername(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	if status, body := hub.setup(); status != http.StatusCreated {
+		t.Fatalf("setup: %d %s", status, body)
+	}
+	// Unauthenticated input must not be retained: the old handler used the raw
+	// username as the rate-limit key and as the audit actor, so one 1 MiB value
+	// per attempt could exhaust memory and grow hub.db without bound.
+	long := strings.Repeat("a", 900_000)
+	status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/login",
+		map[string]string{"username": long, "password": "irrelevant"}, nil)
+	expectStatus(t, status, http.StatusUnauthorized, body, "oversized login username")
+	hub.server.loginLimiter.mu.Lock()
+	for key := range hub.server.loginLimiter.entries {
+		if len(key) > 128 {
+			hub.server.loginLimiter.mu.Unlock()
+			t.Fatalf("rate limiter kept a %d byte key", len(key))
+		}
+	}
+	hub.server.loginLimiter.mu.Unlock()
+	events, err := hub.store.ListAudit(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events {
+		if len(event.Actor) > 128 {
+			t.Fatalf("audit log kept a %d byte actor", len(event.Actor))
+		}
+	}
+}
+
 func TestTOTP(t *testing.T) {
 	secret := NewTOTPSecret()
 	now := time.Now().UTC().Unix() / 30

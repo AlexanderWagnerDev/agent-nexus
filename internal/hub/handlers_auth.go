@@ -132,6 +132,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.TrimSpace(strings.ToLower(req.Username))
+	// The username is attacker-controlled before authentication and is kept
+	// in the rate limiter and the append-only audit log. Stored hub accounts
+	// are at most 64 characters, so anything longer can never match one.
+	if len(req.Username) > 64 {
+		writeError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
 	key := s.clientIP(r) + "|" + req.Username
 	if !s.loginLimiter.allow(key) {
 		w.Header().Set("Retry-After", "60")
