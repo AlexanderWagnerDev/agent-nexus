@@ -180,7 +180,11 @@ func (a *DSHAdapter) read(path string) (protocol.Session, []protocol.Message, er
 		}
 		switch rec.Type {
 		case "session":
-			if rec.ID != "" {
+			// The journal is untrusted store content and this id is later used
+			// as a path component (resolve globs root/*/<id>/session*). Keep
+			// only ids that validNativeID accepts; the directory name remains
+			// the fallback.
+			if validNativeID(rec.ID) {
 				s.NativeID = rec.ID
 			}
 			if rec.Cwd != "" {
