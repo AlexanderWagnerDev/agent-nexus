@@ -185,10 +185,15 @@ func (d *Daemon) syncHostname() bool {
 	d.hostname.Store(current)
 	d.log.Info("hostname changed", "old", previous, "new", current)
 	d.hostnameSaveMu.Lock()
-	cfg := d.cfg
-	cfg.HostName = current
-	if err := SaveConfig(cfg); err != nil {
-		d.log.Warn("cannot persist the hostname", "error", err)
+	// Reload from disk instead of copying d.cfg: connect() pins the hub key
+	// into d.cfg on another goroutine, and a whole-struct copy would race.
+	if cfg, err := LoadConfig(); err == nil {
+		cfg.HostName = current
+		if err := SaveConfig(cfg); err != nil {
+			d.log.Warn("cannot persist the hostname", "error", err)
+		}
+	} else {
+		d.log.Warn("cannot reload the config to persist the hostname", "error", err)
 	}
 	d.hostnameSaveMu.Unlock()
 	return true
