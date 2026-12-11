@@ -287,8 +287,18 @@ func (d *Daemon) connect(ctx context.Context) error {
 		} else {
 			d.cfg.HubPublicKey = key
 			d.cfg.HubSigningRequired = true
-			if err := SaveConfig(d.cfg); err != nil {
-				d.log.Warn("cannot save pinned hub key", "error", err)
+			// Serialize with syncHostname, which reloads and rewrites the same
+			// file: an unserialized save could erase the pin (or the hostname).
+			d.hostnameSaveMu.Lock()
+			saved, loadErr := LoadConfig()
+			if loadErr == nil {
+				saved.HubPublicKey = key
+				saved.HubSigningRequired = true
+				loadErr = SaveConfig(saved)
+			}
+			d.hostnameSaveMu.Unlock()
+			if loadErr != nil {
+				d.log.Warn("cannot save pinned hub key", "error", loadErr)
 			} else {
 				d.log.Info("pinned hub command-signing key")
 			}
@@ -358,15 +368,24 @@ func (d *Daemon) connect(ctx context.Context) error {
 		}
 		return errors.New("host authentication rejected")
 	}
-	if err := d.verifyHubEnvelope(&auth, linkNonce); err != nil {
+	if err := d.verifyHubEnvelope(&auth, linkNonce, false); err != nil {
 		return fmt.Errorf("hub auth signature: %w", err)
 	}
 
 	d.sessionDelta.Store(false)
+	bindingRequired := false
 	for _, feature := range auth.Features {
-		if feature == "session-delta-v1" {
+		switch feature {
+		case "session-delta-v1":
 			d.sessionDelta.Store(true)
+		case "link-binding-v1":
+			bindingRequired = true
 		}
+	}
+	if bindingRequired && auth.SessionNonce != linkNonce {
+		// The hub advertised the binding inside its signed auth.ok, so a
+		// missing echo means a relay stripped the nonce from our auth message.
+		return errors.New("hub did not confirm the connection binding")
 	}
 	d.connectedAt.Store(time.Now().UnixNano())
 	select {
@@ -401,7 +420,7 @@ func (d *Daemon) connect(ctx context.Context) error {
 		if err := json.Unmarshal(data, &msg); err != nil {
 			continue
 		}
-		if err := d.verifyHubEnvelope(&msg, linkNonce); err != nil {
+		if err := d.verifyHubEnvelope(&msg, linkNonce, bindingRequired); err != nil {
 			d.log.Warn("rejected hub command", "type", msg.Type, "error", err)
 			return fmt.Errorf("hub command rejected: %w", err)
 		}

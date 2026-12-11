@@ -137,7 +137,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.store.db.Exec(`UPDATE hosts SET os=COALESCE(NULLIF(?, ''), os), arch=COALESCE(NULLIF(?, ''), arch), version=COALESCE(NULLIF(?, ''), version) WHERE id=?`,
 			auth.OS, auth.Arch, auth.Version, hostID)
 	}
-	features := []string{"session-delta-v1"}
+	features := []string{"session-delta-v1", "link-binding-v1"}
 	if s.signer != nil {
 		features = append(features, "hub-signing-v1")
 	}

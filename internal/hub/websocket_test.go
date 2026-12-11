@@ -96,9 +96,14 @@ func TestHostWebSocketChallengeAndReplay(t *testing.T) {
 		t.Fatalf("auth: %+v", auth)
 	}
 	// Signed commands are bound to this host and this connection: both fields
-	// travel in the signed payload and are echoed from the auth message.
+	// travel in the signed payload and are echoed from the auth message. The
+	// feature flag makes the host require the binding instead of accepting an
+	// empty field (which a relay could force by stripping the nonce).
 	if auth.HostID != hostID || auth.SessionNonce != linkNonce {
 		t.Fatalf("auth.ok is not bound: host %q nonce %q", auth.HostID, auth.SessionNonce)
+	}
+	if !strings.Contains(strings.Join(auth.Features, ","), "link-binding-v1") {
+		t.Fatalf("auth.ok does not advertise the binding: %v", auth.Features)
 	}
 	if err := hub.server.sendHost(hostID, protocol.Envelope{Type: "request", RequestID: "req-1", Method: "rescan"}); err != nil {
 		t.Fatal(err)
