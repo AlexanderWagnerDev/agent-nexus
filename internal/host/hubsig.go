@@ -61,8 +61,10 @@ func FetchHubPublicKey(ctx context.Context, hubURL string) (string, error) {
 // verifyHubEnvelope authenticates one hub command. linkNonce is the value this
 // connection sent in its auth message: the hub echoes it in every signed
 // envelope, so a command captured from another connection (or another host)
-// is rejected even inside the timestamp window.
-func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope, linkNonce string) error {
+// is rejected even inside the timestamp window. With strict set, an envelope
+// without the binding is rejected too - the hub advertised the capability in
+// its signed auth.ok, so a missing field means it was stripped in transit.
+func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope, linkNonce string, strict bool) error {
 	if d.cfg.HubPublicKey == "" {
 		return nil
 	}
@@ -77,6 +79,9 @@ func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope, linkNonce string
 	}
 	if envelope.SessionNonce != "" && linkNonce != "" && envelope.SessionNonce != linkNonce {
 		return errors.New("command belongs to another connection")
+	}
+	if strict && envelope.SessionNonce != linkNonce {
+		return errors.New("command is missing the connection binding")
 	}
 	public, err := base64.StdEncoding.DecodeString(d.cfg.HubPublicKey)
 	if err != nil || len(public) != ed25519.PublicKeySize {
