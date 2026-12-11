@@ -154,6 +154,23 @@ test('a label that grows when escaped is still rendered', () => {
   assert.ok(html.includes('&amp;'));
 });
 
+test('highlights long escaped runs in linear time', () => {
+  // The string alternative rescanned the tail after every quote and the
+  // comment alternative at every marker: each of these took seconds for
+  // 100 KiB before the tokenizer became a single linear pass.
+  const cases = [
+    ['"\\'.repeat(50000), 'javascript'],
+    ['/*'.repeat(50000), 'javascript'],
+    ['<!--'.repeat(50000), 'html'],
+  ];
+  const started = Date.now();
+  for (const [source, lang] of cases) {
+    assert.ok(highlightCode(source, lang).length > 0);
+  }
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `highlighting took ${elapsed} ms`);
+});
+
 test('parses JSON tool input and summarises a shell command', () => {
   const described = describeTool('bash', '{"command":"npm test","description":"Run tests"}');
   assert.equal(described.kind, 'terminal');
