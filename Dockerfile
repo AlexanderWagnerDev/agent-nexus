@@ -2,8 +2,12 @@
 # Build on the native builder platform and cross-compile for the target image.
 # This avoids running the Go compiler under QEMU for every target architecture.
 FROM --platform=$BUILDPLATFORM alexanderwagnerdev/alpine:builder AS build
-# Go comes from apk; Alpine 3.24 ships 1.26.11, which matches the go directive.
+# Go comes from apk. The go directive requires a patched 1.26 release for the
+# net/http security fixes; when the Alpine package is older, GOTOOLCHAIN=auto
+# downloads the required patch version (the build already needs the network for
+# module downloads). Keep the builder image in step to avoid that download.
 # ca-certificates is needed for the HTTPS module downloads.
+ENV GOTOOLCHAIN=auto
 RUN apk add --no-cache go ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./
