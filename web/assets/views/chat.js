@@ -1385,7 +1385,9 @@ export async function pageStructuredRun(id, run) {
     // this run's timers or overwrite the new page's cleanup with stale work.
     clearInterval(gitTimer);
     document.removeEventListener('keydown', shortcutHandler);
+    voiceDisposed = true;
     try { recognition?.stop(); } catch { /* not running */ }
+    recognition = null;
     return;
   }
   if (run.pending_approval) showApproval(run.pending_approval);
