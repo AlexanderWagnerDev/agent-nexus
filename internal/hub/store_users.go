@@ -167,8 +167,29 @@ func (s *Store) SetTOTP(userID, secret string, enabled bool, lastStep int64) err
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE users SET totp_secret=?, totp_enabled=?, totp_last_step=? WHERE id=?`, sealed, boolInt(enabled), lastStep, userID)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var existing string
+	var current int64
+	if err := tx.QueryRow(`SELECT totp_secret,totp_last_step FROM users WHERE id=?`, userID).Scan(&existing, &current); err != nil {
+		return err
+	}
+	// Re-enrolling the same secret must not lower the consumed step, or a
+	// code that was already used for a login becomes valid again.
+	step := lastStep
+	if plain, openErr := s.open(existing); openErr != nil || plain == secret {
+		if current > step {
+			step = current
+		}
+	}
+	if _, err := tx.Exec(`UPDATE users SET totp_secret=?, totp_enabled=?, totp_last_step=? WHERE id=?`,
+		sealed, boolInt(enabled), step, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ConsumeTOTPStep accepts one TOTP time step exactly once. The conditional
