@@ -102,7 +102,7 @@ func (s *Server) handleStepUpPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	if u.TOTPEnabled && !ValidateTOTP(u.TOTPSecret, req.TOTP) {
+	if u.TOTPEnabled && !s.consumeTOTP(u, req.TOTP) {
 		s.audit(u.Username, "auth.step_up_failed", map[string]string{"method": "totp"})
 		writeError(w, http.StatusUnauthorized, "invalid one-time code")
 		return

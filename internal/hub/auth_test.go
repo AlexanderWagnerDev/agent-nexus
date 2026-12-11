@@ -130,3 +130,54 @@ func TestTOTP(t *testing.T) {
 		t.Fatal("obviously wrong TOTP code was accepted")
 	}
 }
+
+func TestTOTPStepCannotBeReused(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	if status, body := hub.setup(); status != http.StatusCreated {
+		t.Fatalf("setup: %d %s", status, body)
+	}
+	user, err := hub.store.UserByUsername("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := time.Now().UTC().Unix() / 30
+	if err := hub.store.SetTOTP(user.ID, NewTOTPSecret(), true, step); err != nil {
+		t.Fatal(err)
+	}
+	if hub.store.ConsumeTOTPStep(user.ID, step) {
+		t.Fatal("the enrollment step was accepted twice")
+	}
+	if !hub.store.ConsumeTOTPStep(user.ID, step+1) {
+		t.Fatal("a newer step was rejected")
+	}
+	if hub.store.ConsumeTOTPStep(user.ID, step+1) || hub.store.ConsumeTOTPStep(user.ID, step) {
+		t.Fatal("a burned step was accepted again")
+	}
+}
+
+func TestTOTPCodeCannotBeReplayedOnLogin(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	if status, body := hub.setup(); status != http.StatusCreated {
+		t.Fatalf("setup: %d %s", status, body)
+	}
+	if status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/step-up/password", map[string]string{"password": "correct-horse-battery"}, nil); status != http.StatusOK {
+		t.Fatalf("step-up: %d %s", status, body)
+	}
+	secret := NewTOTPSecret()
+	enrollStep := time.Now().UTC().Unix() / 30
+	if status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/totp/enable", map[string]string{"secret": secret, "code": totpAt(secret, enrollStep)}, nil); status != http.StatusOK {
+		t.Fatalf("enable TOTP: %d %s", status, body)
+	}
+	// The enrollment code is burned; the next step's code is still usable once.
+	loginStep := time.Now().UTC().Unix() / 30
+	if loginStep <= enrollStep {
+		loginStep = enrollStep + 1
+	}
+	login := map[string]string{"username": "owner", "password": "correct-horse-battery", "totp": totpAt(secret, loginStep)}
+	if status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/login", login, nil); status != http.StatusOK {
+		t.Fatalf("login with TOTP: %d %s", status, body)
+	}
+	if status, body := hub.do(nil, http.MethodPost, "/api/v1/auth/login", login, nil); status != http.StatusUnauthorized {
+		t.Fatalf("replayed TOTP login: %d %s", status, body)
+	}
+}

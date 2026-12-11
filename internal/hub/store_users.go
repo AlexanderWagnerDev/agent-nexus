@@ -74,7 +74,7 @@ func (s *Store) CreateFirstUser(username, passwordHash, totpSecret string) (User
 }
 
 func (s *Store) ListUsers() ([]User, error) {
-	rows, err := s.db.Query(`SELECT id, username, password_hash, totp_secret, totp_enabled, role, created_at FROM users ORDER BY created_at`)
+	rows, err := s.db.Query(`SELECT id, username, password_hash, totp_secret, totp_enabled, totp_last_step, role, created_at FROM users ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -98,11 +98,11 @@ func (s *Store) SetUserRole(id, role string) error {
 }
 
 func (s *Store) UserByUsername(username string) (User, error) {
-	return s.scanUser(s.db.QueryRow(`SELECT id, username, password_hash, totp_secret, totp_enabled, role, created_at FROM users WHERE username=?`, username))
+	return s.scanUser(s.db.QueryRow(`SELECT id, username, password_hash, totp_secret, totp_enabled, totp_last_step, role, created_at FROM users WHERE username=?`, username))
 }
 
 func (s *Store) UserByID(id string) (User, error) {
-	return s.scanUser(s.db.QueryRow(`SELECT id, username, password_hash, totp_secret, totp_enabled, role, created_at FROM users WHERE id=?`, id))
+	return s.scanUser(s.db.QueryRow(`SELECT id, username, password_hash, totp_secret, totp_enabled, totp_last_step, role, created_at FROM users WHERE id=?`, id))
 }
 
 type rowScanner interface{ Scan(...any) error }
@@ -111,7 +111,7 @@ func (s *Store) scanUser(row rowScanner) (User, error) {
 	var u User
 	var created int64
 	var totp int
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.TOTPSecret, &totp, &u.Role, &created); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.TOTPSecret, &totp, &u.TOTPLastStep, &u.Role, &created); err != nil {
 		return u, err
 	}
 	plain, err := s.open(u.TOTPSecret)
@@ -162,13 +162,28 @@ func (s *Store) MigrateSecrets() error {
 	return nil
 }
 
-func (s *Store) SetTOTP(userID, secret string, enabled bool) error {
+func (s *Store) SetTOTP(userID, secret string, enabled bool, lastStep int64) error {
 	sealed, err := s.seal(secret)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE users SET totp_secret=?, totp_enabled=? WHERE id=?`, sealed, boolInt(enabled), userID)
+	_, err = s.db.Exec(`UPDATE users SET totp_secret=?, totp_enabled=?, totp_last_step=? WHERE id=?`, sealed, boolInt(enabled), lastStep, userID)
 	return err
+}
+
+// ConsumeTOTPStep accepts one TOTP time step exactly once. The conditional
+// update is atomic, so a code replayed inside its +-1 window (or two parallel
+// logins with the same code) is rejected.
+func (s *Store) ConsumeTOTPStep(userID string, step int64) bool {
+	if step <= 0 {
+		return false
+	}
+	res, err := s.db.Exec(`UPDATE users SET totp_last_step=? WHERE id=? AND totp_last_step<?`, step, userID, step)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
 }
 
 func (s *Store) seal(value string) (string, error) {
@@ -250,14 +265,14 @@ func (s *Store) SessionByToken(token string) (SessionInfo, error) {
 	var userCreated, devCreated, devSeen, authCreated, authSeen, expires int64
 	var totp int
 	var revoked, stepUp sql.NullInt64
-	err := s.db.QueryRow(`SELECT u.id,u.username,u.password_hash,u.totp_secret,u.totp_enabled,u.role,u.created_at,
+	err := s.db.QueryRow(`SELECT u.id,u.username,u.password_hash,u.totp_secret,u.totp_enabled,u.totp_last_step,u.role,u.created_at,
 		d.id,d.name,d.created_at,d.last_seen,d.revoked_at,
 		a.created_at,a.last_seen,a.expires_at,a.step_up_until
 		FROM auth_sessions a
 		JOIN users u ON u.id=a.user_id
 		JOIN devices d ON d.id=a.device_id
 		WHERE a.token_hash=?`, hashToken(token)).Scan(
-		&si.User.ID, &si.User.Username, &si.User.PasswordHash, &si.User.TOTPSecret, &totp, &si.User.Role, &userCreated,
+		&si.User.ID, &si.User.Username, &si.User.PasswordHash, &si.User.TOTPSecret, &totp, &si.User.TOTPLastStep, &si.User.Role, &userCreated,
 		&deviceID, &si.Device.Name, &devCreated, &devSeen, &revoked,
 		&authCreated, &authSeen, &expires, &stepUp)
 	if err != nil {

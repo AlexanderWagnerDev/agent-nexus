@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   totp_secret TEXT NOT NULL DEFAULT '',
   totp_enabled INTEGER NOT NULL DEFAULT 0,
+  totp_last_step INTEGER NOT NULL DEFAULT 0,
   role TEXT NOT NULL DEFAULT 'owner',
   created_at INTEGER NOT NULL
 );
@@ -401,6 +402,7 @@ CREATE TABLE IF NOT EXISTS device_keys (
 	// Existing databases predate column-level migrations; SQLite reports a
 	// duplicate-column error which is safe to ignore.
 	_, _ = s.db.Exec(`ALTER TABLE auth_sessions ADD COLUMN step_up_until INTEGER`)
+	_, _ = s.db.Exec(`ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0`)
 	_, _ = s.db.Exec(`ALTER TABLE sessions ADD COLUMN repo_root TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE sessions ADD COLUMN repo_url TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE hosts ADD COLUMN disabled_at INTEGER`)
@@ -452,6 +454,7 @@ type User struct {
 	PasswordHash string    `json:"-"`
 	TOTPSecret   string    `json:"-"`
 	TOTPEnabled  bool      `json:"totp_enabled"`
+	TOTPLastStep int64     `json:"-"`
 	Role         string    `json:"role"`
 	CreatedAt    time.Time `json:"created_at"`
 }

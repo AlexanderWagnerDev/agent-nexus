@@ -125,19 +125,36 @@ func TOTPURL(issuer, account, secret string) string {
 	return "otpauth://totp/" + url.PathEscape(issuer+":"+account) + "?" + q.Encode()
 }
 
-// ValidateTOTP accepts the current time step and one step of drift.
-func ValidateTOTP(secret, code string) bool {
+// matchTOTPStep returns the accepted time step for a code, or 0. Callers that
+// authenticate must burn the step through the store so the same code cannot be
+// replayed inside the +-1 window.
+func matchTOTPStep(secret, code string) int64 {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 {
-		return false
+		return 0
 	}
 	now := time.Now().UTC().Unix() / 30
 	for _, step := range []int64{now - 1, now, now + 1} {
 		if subtle.ConstantTimeCompare([]byte(totpAt(secret, step)), []byte(code)) == 1 {
-			return true
+			return step
 		}
 	}
-	return false
+	return 0
+}
+
+// ValidateTOTP accepts the current time step and one step of drift. It is the
+// pure matcher; it does not record the step.
+func ValidateTOTP(secret, code string) bool {
+	return matchTOTPStep(secret, code) != 0
+}
+
+// consumeTOTP validates a code and burns its time step atomically.
+func (s *Server) consumeTOTP(user User, code string) bool {
+	step := matchTOTPStep(user.TOTPSecret, code)
+	if step == 0 {
+		return false
+	}
+	return s.store.ConsumeTOTPStep(user.ID, step)
 }
 
 func totpAt(secret string, counter int64) string {
