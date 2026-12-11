@@ -108,6 +108,33 @@ func TestHostWebSocketChallengeAndReplay(t *testing.T) {
 		t.Fatalf("host command is not bound to host and connection: %+v", command)
 	}
 
+	// A host that does not announce a connection nonce (an older daemon) must
+	// keep receiving envelopes without the binding fields: it reconstructs the
+	// signed payload without them. Close the first link first so registering
+	// the next one does not wait for its close handshake.
+	_ = conn.Close(websocket.StatusNormalClosure, "done")
+	legacy, _, err := websocket.Dial(ctx, wsURL(hub, "/v1/host/connect?host_id="+hostID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close(websocket.StatusNormalClosure, "done")
+	legacyHello := hub.readEnvelope(t, legacy, 5*time.Second)
+	legacySignature := base64.StdEncoding.EncodeToString(ed25519.Sign(private, []byte(legacyHello.Nonce)))
+	hub.writeEnvelope(t, legacy, protocol.Envelope{
+		Type: "auth", Protocol: protocol.Version, Signature: legacySignature,
+		HostName: "ws-host", OS: "linux", Arch: "amd64", Version: "alpha",
+	})
+	legacyAuth := hub.readEnvelope(t, legacy, 5*time.Second)
+	if legacyAuth.Type != "auth.ok" || legacyAuth.HostID != "" || legacyAuth.SessionNonce != "" {
+		t.Fatalf("legacy host received binding fields: %+v", legacyAuth)
+	}
+	if err := hub.server.sendHost(hostID, protocol.Envelope{Type: "request", RequestID: "req-2", Method: "rescan"}); err != nil {
+		t.Fatal(err)
+	}
+	if legacyCommand := hub.readEnvelope(t, legacy, 5*time.Second); legacyCommand.HostID != "" || legacyCommand.SessionNonce != "" {
+		t.Fatalf("legacy host command carries binding fields: %+v", legacyCommand)
+	}
+
 	// A fresh connection gets a new nonce; the old signature must be rejected.
 	replay, _, err := websocket.Dial(ctx, wsURL(hub, "/v1/host/connect?host_id="+hostID), nil)
 	if err != nil {
