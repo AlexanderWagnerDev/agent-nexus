@@ -6,6 +6,48 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-12-11
+
+### Changed
+
+- `go.mod` requires Go 1.26.12: Go 1.26.11 has three published `net/http`
+  advisories (GO-2026-7049, GO-2026-7051, GO-2026-7052). The Docker build
+  fetches the required patch toolchain when the builder image still ships an
+  older release.
+- Dependency updates: `golang.org/x/crypto`, `github.com/coder/websocket`, the
+  CodeQL action and the browser test tooling.
+
+### Fixed
+
+- The browser client stays responsive on hostile transcripts and large
+  messages: Markdown link, list and tag scans and the code highlighter are
+  linear (a 100 KiB escaped-quote run dropped from about 8 s to milliseconds),
+  diffstat parsing no longer rescans a long line, footnote definitions inside
+  code fences stay code, and agent/locale metadata lookups no longer resolve
+  inherited object properties.
+- The chat page stops its timers and voice input after a navigation during
+  history loading, and a prompt the hub rejects is restored to the composer
+  unless the run already reported it running.
+- Hub: a late `run.started` no longer resurrects a finished run and run state
+  transitions are atomic against the run end time; a host revoked or disabled
+  during the WebSocket handshake cannot keep the link; signed hub commands are
+  bound to the host and connection; TOTP codes are single-use inside their
+  drift window; task dependency cycle checks are serialized; fan-out prompts
+  are delivered by the queue; deleting a task re-evaluates its dependents; and
+  a full passkey challenge budget no longer locks the user out.
+- Host: attachment staging and cleanup refuse a linked or foreign temp
+  directory, an unknown approval decision is rejected, DSH session ids from
+  store files are validated before path use, config and update state are
+  written through unique temp files, a failed hostname save is retried, the
+  watcher handles a child named `..foo`, cmd shims keep argument boundaries,
+  and a stopped structured run rejects further prompts.
+- The pre-auth login username is bounded before it is kept in the rate limiter
+  or the audit log.
+
+### Security
+
+- Revoked hosts are no longer readable through host detail or grant views.
+
 ## [0.1.26] - 2026-12-05
 
 ### Fixed
