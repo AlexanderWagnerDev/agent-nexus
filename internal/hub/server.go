@@ -304,6 +304,10 @@ type hostConn struct {
 	done   chan struct{}
 	once   sync.Once
 	signer *HubSigner
+	// sessionNonce is the per-connection value the host sent in its auth
+	// message. Every signed command echoes it so a captured envelope cannot be
+	// replayed to another host or after a daemon restart.
+	sessionNonce string
 }
 
 func writeWS(ctx context.Context, ws *websocket.Conn, v protocol.Envelope) error {

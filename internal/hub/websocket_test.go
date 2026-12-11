@@ -85,14 +85,27 @@ func TestHostWebSocketChallengeAndReplay(t *testing.T) {
 	if hello.Type != "hello" || hello.Nonce == "" {
 		t.Fatalf("hello: %+v", hello)
 	}
+	linkNonce := "link-nonce-1"
 	signature := base64.StdEncoding.EncodeToString(ed25519.Sign(private, []byte(hello.Nonce)))
 	hub.writeEnvelope(t, conn, protocol.Envelope{
-		Type: "auth", Protocol: protocol.Version, Signature: signature,
+		Type: "auth", Protocol: protocol.Version, Signature: signature, SessionNonce: linkNonce,
 		HostName: "ws-host", OS: "linux", Arch: "amd64", Version: "alpha",
 	})
 	auth := hub.readEnvelope(t, conn, 5*time.Second)
 	if auth.Type != "auth.ok" {
 		t.Fatalf("auth: %+v", auth)
+	}
+	// Signed commands are bound to this host and this connection: both fields
+	// travel in the signed payload and are echoed from the auth message.
+	if auth.HostID != hostID || auth.SessionNonce != linkNonce {
+		t.Fatalf("auth.ok is not bound: host %q nonce %q", auth.HostID, auth.SessionNonce)
+	}
+	if err := hub.server.sendHost(hostID, protocol.Envelope{Type: "request", RequestID: "req-1", Method: "rescan"}); err != nil {
+		t.Fatal(err)
+	}
+	command := hub.readEnvelope(t, conn, 5*time.Second)
+	if command.Type != "request" || command.HostID != hostID || command.SessionNonce != linkNonce {
+		t.Fatalf("host command is not bound to host and connection: %+v", command)
 	}
 
 	// A fresh connection gets a new nonce; the old signature must be rejected.

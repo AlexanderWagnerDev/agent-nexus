@@ -10,37 +10,68 @@ import (
 	"github.com/AlexanderWagnerDev/agent-nexus/internal/protocol"
 )
 
+func signedEnvelope(t *testing.T, key ed25519.PrivateKey, envelope protocol.Envelope) protocol.Envelope {
+	t.Helper()
+	if err := protocol.SignEnvelope(key, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	return envelope
+}
+
 func TestVerifyHubEnvelope(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &Daemon{cfg: Config{HubPublicKey: base64.StdEncoding.EncodeToString(public)}, hubNonces: map[string]time.Time{}}
-	envelope := protocol.Envelope{Type: "run.prompt", RunID: "run-1", Message: "hello"}
-	if err := protocol.SignEnvelope(private, &envelope); err != nil {
-		t.Fatal(err)
+	d := &Daemon{
+		cfg:       Config{HubPublicKey: base64.StdEncoding.EncodeToString(public), HostID: "host-a"},
+		hubNonces: map[string]time.Time{},
 	}
-	if err := d.verifyHubEnvelope(&envelope); err != nil {
-		t.Fatal(err)
+	envelope := signedEnvelope(t, private, protocol.Envelope{Type: "run.prompt", RunID: "run-1", Message: "hello", HostID: "host-a", SessionNonce: "link-1"})
+	if err := d.verifyHubEnvelope(&envelope, "link-1"); err != nil {
+		t.Fatalf("bound command rejected: %v", err)
 	}
-	if err := d.verifyHubEnvelope(&envelope); err == nil {
+	if err := d.verifyHubEnvelope(&envelope, "link-1"); err == nil {
 		t.Fatal("replayed command accepted")
 	}
 	next := protocol.Envelope{Type: "run.prompt", RunID: "run-2", Message: "hello"}
-	if err := protocol.SignEnvelope(private, &next); err != nil {
-		t.Fatal(err)
-	}
-	next.Message = "tampered"
-	if err := d.verifyHubEnvelope(&next); err == nil {
+	signedEnvelope(t, private, next)
+	tampered := next
+	tampered.Message = "tampered"
+	if err := d.verifyHubEnvelope(&tampered, "link-1"); err == nil {
 		t.Fatal("tampered command accepted")
 	}
 	legacy := &Daemon{cfg: Config{}}
-	if err := legacy.verifyHubEnvelope(&next); err != nil {
+	if err := legacy.verifyHubEnvelope(&tampered, "link-1"); err != nil {
 		t.Fatalf("legacy unsigned host rejected: %v", err)
 	}
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	wrong := &Daemon{cfg: Config{HubPublicKey: base64.StdEncoding.EncodeToString(other)}, hubNonces: map[string]time.Time{}}
-	if err := wrong.verifyHubEnvelope(&envelope); err == nil {
+	if err := wrong.verifyHubEnvelope(&envelope, "link-1"); err == nil {
 		t.Fatal("command signed by another key accepted")
+	}
+}
+
+// A signed command captured from another host or another connection must be
+// rejected even when its signature and timestamp are still valid.
+func TestVerifyHubEnvelopeBindsHostAndConnection(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{cfg: Config{HubPublicKey: base64.StdEncoding.EncodeToString(public), HostID: "host-a"}, hubNonces: map[string]time.Time{}}
+
+	foreignHost := signedEnvelope(t, private, protocol.Envelope{Type: "run.start", RunID: "run-1", HostID: "host-b", SessionNonce: "link-1"})
+	if err := d.verifyHubEnvelope(&foreignHost, "link-1"); err == nil {
+		t.Fatal("command addressed to another host was accepted")
+	}
+	foreignLink := signedEnvelope(t, private, protocol.Envelope{Type: "run.start", RunID: "run-1", HostID: "host-a", SessionNonce: "link-2"})
+	if err := d.verifyHubEnvelope(&foreignLink, "link-1"); err == nil {
+		t.Fatal("command from another connection was accepted")
+	}
+	// An older hub sends no binding fields; the host keeps working with it.
+	legacy := signedEnvelope(t, private, protocol.Envelope{Type: "run.start", RunID: "run-1"})
+	if err := d.verifyHubEnvelope(&legacy, "link-1"); err != nil {
+		t.Fatalf("command from a hub without binding fields rejected: %v", err)
 	}
 }
