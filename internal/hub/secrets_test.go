@@ -63,7 +63,7 @@ func TestStoreEncryptsTOTPAtRest(t *testing.T) {
 	if err != nil || loaded.TOTPSecret != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("TOTP secret did not round trip: %q %v", loaded.TOTPSecret, err)
 	}
-	if err := store.SetTOTP(user.ID, "KRSXG5CTMVRXEZLU", true); err != nil {
+	if err := store.SetTOTP(user.ID, "KRSXG5CTMVRXEZLU", true, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.db.QueryRow(`SELECT totp_secret FROM users WHERE id=?`, user.ID).Scan(&stored); err != nil {

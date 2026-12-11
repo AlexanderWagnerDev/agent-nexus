@@ -159,7 +159,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	if user.TOTPEnabled && !ValidateTOTP(user.TOTPSecret, req.TOTP) {
+	if user.TOTPEnabled && !s.consumeTOTP(user, req.TOTP) {
 		writeError(w, http.StatusUnauthorized, "invalid one-time code")
 		return
 	}
@@ -408,8 +408,11 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid one-time code")
 		return
 	}
+	// Burn the enrollment code as well: it is a valid login code until its
+	// window ends.
+	step := matchTOTPStep(req.Secret, req.Code)
 	u := userFrom(r)
-	if err := s.store.SetTOTP(u.ID, req.Secret, true); err != nil {
+	if err := s.store.SetTOTP(u.ID, req.Secret, true, step); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
