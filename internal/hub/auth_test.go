@@ -141,7 +141,8 @@ func TestTOTPStepCannotBeReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := time.Now().UTC().Unix() / 30
-	if err := hub.store.SetTOTP(user.ID, NewTOTPSecret(), true, step); err != nil {
+	secret := NewTOTPSecret()
+	if err := hub.store.SetTOTP(user.ID, secret, true, step); err != nil {
 		t.Fatal(err)
 	}
 	if hub.store.ConsumeTOTPStep(user.ID, step) {
@@ -152,6 +153,21 @@ func TestTOTPStepCannotBeReused(t *testing.T) {
 	}
 	if hub.store.ConsumeTOTPStep(user.ID, step+1) || hub.store.ConsumeTOTPStep(user.ID, step) {
 		t.Fatal("a burned step was accepted again")
+	}
+	// Re-enrolling the same secret with an older code must not lower the
+	// burned step.
+	if err := hub.store.SetTOTP(user.ID, secret, true, step); err != nil {
+		t.Fatal(err)
+	}
+	if hub.store.ConsumeTOTPStep(user.ID, step+1) {
+		t.Fatal("re-enrollment made a burned code valid again")
+	}
+	// A different secret starts a new counter.
+	if err := hub.store.SetTOTP(user.ID, NewTOTPSecret(), true, step); err != nil {
+		t.Fatal(err)
+	}
+	if !hub.store.ConsumeTOTPStep(user.ID, step+1) {
+		t.Fatal("a new secret did not reset the counter")
 	}
 }
 
