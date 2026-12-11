@@ -58,7 +58,11 @@ func FetchHubPublicKey(ctx context.Context, hubURL string) (string, error) {
 	return parsed.PublicKey, nil
 }
 
-func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope) error {
+// verifyHubEnvelope authenticates one hub command. linkNonce is the value this
+// connection sent in its auth message: the hub echoes it in every signed
+// envelope, so a command captured from another connection (or another host)
+// is rejected even inside the timestamp window.
+func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope, linkNonce string) error {
 	if d.cfg.HubPublicKey == "" {
 		return nil
 	}
@@ -67,6 +71,12 @@ func (d *Daemon) verifyHubEnvelope(envelope *protocol.Envelope) error {
 		// These are sent before the authenticated link exists and cannot carry
 		// a trusted signature.
 		return nil
+	}
+	if envelope.HostID != "" && d.cfg.HostID != "" && envelope.HostID != d.cfg.HostID {
+		return errors.New("command is addressed to another host")
+	}
+	if envelope.SessionNonce != "" && linkNonce != "" && envelope.SessionNonce != linkNonce {
+		return errors.New("command belongs to another connection")
 	}
 	public, err := base64.StdEncoding.DecodeString(d.cfg.HubPublicKey)
 	if err != nil || len(public) != ed25519.PublicKeySize {

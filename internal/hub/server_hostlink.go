@@ -27,6 +27,9 @@ func (h *hostConn) runWriter(ctx context.Context) {
 		case <-h.done:
 			return
 		case msg := <-h.send:
+			// Bind every signed command to this host and this connection.
+			msg.HostID = h.id
+			msg.SessionNonce = h.sessionNonce
 			if err := h.signer.Sign(&msg); err != nil {
 				continue
 			}
@@ -97,7 +100,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	hc := &hostConn{id: hostID, ws: ws, send: make(chan protocol.Envelope, hostSendQueue), done: make(chan struct{}), signer: s.signer}
+	hc := &hostConn{id: hostID, ws: ws, send: make(chan protocol.Envelope, hostSendQueue), done: make(chan struct{}), signer: s.signer, sessionNonce: auth.SessionNonce}
 	s.registerHost(hc)
 	defer s.unregisterHost(hostID, hc)
 	// The revoked/disabled check at the top ran before the up-to-15-second
@@ -128,7 +131,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	if s.signer != nil {
 		features = append(features, "hub-signing-v1")
 	}
-	authOK := protocol.Envelope{Type: "auth.ok", Protocol: protocol.Version, Features: features}
+	authOK := protocol.Envelope{Type: "auth.ok", Protocol: protocol.Version, Features: features, HostID: hostID, SessionNonce: auth.SessionNonce}
 	if err := s.signer.Sign(&authOK); err != nil {
 		s.log.Warn("cannot sign auth.ok", "host_id", hostID, "error", err)
 	}

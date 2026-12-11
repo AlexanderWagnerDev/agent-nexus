@@ -337,9 +337,12 @@ func (d *Daemon) connect(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Fresh per connection: the hub echoes it in every signed command, so a
+	// captured envelope cannot be replayed after this link is gone.
+	linkNonce := randomRunKey()
 	sig := base64.StdEncoding.EncodeToString(sign(key, []byte(hello.Nonce)))
 	if err := d.send(protocol.Envelope{
-		Type: "auth", Protocol: protocol.Version, Signature: sig,
+		Type: "auth", Protocol: protocol.Version, Signature: sig, SessionNonce: linkNonce,
 		HostName: d.currentHostname(), OS: platformOS(), Arch: platformArch(), Version: Version,
 	}); err != nil {
 		return err
@@ -355,7 +358,7 @@ func (d *Daemon) connect(ctx context.Context) error {
 		}
 		return errors.New("host authentication rejected")
 	}
-	if err := d.verifyHubEnvelope(&auth); err != nil {
+	if err := d.verifyHubEnvelope(&auth, linkNonce); err != nil {
 		return fmt.Errorf("hub auth signature: %w", err)
 	}
 
@@ -398,7 +401,7 @@ func (d *Daemon) connect(ctx context.Context) error {
 		if err := json.Unmarshal(data, &msg); err != nil {
 			continue
 		}
-		if err := d.verifyHubEnvelope(&msg); err != nil {
+		if err := d.verifyHubEnvelope(&msg, linkNonce); err != nil {
 			d.log.Warn("rejected hub command", "type", msg.Type, "error", err)
 			return fmt.Errorf("hub command rejected: %w", err)
 		}

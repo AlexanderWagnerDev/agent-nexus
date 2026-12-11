@@ -114,7 +114,7 @@ func TestSignedHubCommandStillSubjectToHostPolicy(t *testing.T) {
 	if err := protocol.SignEnvelope(private, &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.verifyHubEnvelope(&envelope); err != nil {
+	if err := d.verifyHubEnvelope(&envelope, "link"); err != nil {
 		t.Fatalf("valid signature rejected: %v", err)
 	}
 	if err := d.validateRunPolicy(spec); err == nil {
@@ -224,7 +224,7 @@ func TestSignedForceResumeRejectedWhenDisabled(t *testing.T) {
 	if err := protocol.SignEnvelope(private, &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.verifyHubEnvelope(&envelope); err != nil {
+	if err := d.verifyHubEnvelope(&envelope, "link"); err != nil {
 		t.Fatalf("valid signature rejected: %v", err)
 	}
 	if err := d.validateRunPolicy(spec); err == nil {

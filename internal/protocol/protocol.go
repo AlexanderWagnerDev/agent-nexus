@@ -309,6 +309,11 @@ type Envelope struct {
 	Nonce     string         `json:"nonce,omitempty"`
 	IssuedAt  int64          `json:"issued_at,omitempty"`
 	Signature string         `json:"signature,omitempty"`
+	// SessionNonce ties a signed hub command to one host connection. The host
+	// sends a fresh value in its auth message and the hub echoes it in every
+	// signed envelope, so a captured command cannot be replayed to another
+	// host or after a daemon restart.
+	SessionNonce string `json:"session_nonce,omitempty"`
 	Agents    []AgentInfo    `json:"agents,omitempty"`
 	Policy    *PolicySummary `json:"policy,omitempty"`
 	Sessions  []Session      `json:"sessions,omitempty"`
