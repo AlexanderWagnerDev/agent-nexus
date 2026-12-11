@@ -299,28 +299,28 @@ type RunInfo struct {
 
 // Envelope is the message format of the host link.
 type Envelope struct {
-	Type      string         `json:"type"`
-	Protocol  string         `json:"protocol,omitempty"`
-	HostID    string         `json:"host_id,omitempty"`
-	HostName  string         `json:"host_name,omitempty"`
-	OS        string         `json:"os,omitempty"`
-	Arch      string         `json:"arch,omitempty"`
-	Version   string         `json:"version,omitempty"`
-	Nonce     string         `json:"nonce,omitempty"`
-	IssuedAt  int64          `json:"issued_at,omitempty"`
-	Signature string         `json:"signature,omitempty"`
+	Type      string `json:"type"`
+	Protocol  string `json:"protocol,omitempty"`
+	HostID    string `json:"host_id,omitempty"`
+	HostName  string `json:"host_name,omitempty"`
+	OS        string `json:"os,omitempty"`
+	Arch      string `json:"arch,omitempty"`
+	Version   string `json:"version,omitempty"`
+	Nonce     string `json:"nonce,omitempty"`
+	IssuedAt  int64  `json:"issued_at,omitempty"`
+	Signature string `json:"signature,omitempty"`
 	// SessionNonce ties a signed hub command to one host connection. The host
 	// sends a fresh value in its auth message and the hub echoes it in every
 	// signed envelope, so a captured command cannot be replayed to another
 	// host or after a daemon restart.
-	SessionNonce string `json:"session_nonce,omitempty"`
-	Agents    []AgentInfo    `json:"agents,omitempty"`
-	Policy    *PolicySummary `json:"policy,omitempty"`
-	Sessions  []Session      `json:"sessions,omitempty"`
-	Removed   []SessionKey   `json:"removed,omitempty"`
-	Full      bool           `json:"full,omitempty"`
-	Features  []string       `json:"features,omitempty"`
-	RequestID string         `json:"request_id,omitempty"`
+	SessionNonce string         `json:"session_nonce,omitempty"`
+	Agents       []AgentInfo    `json:"agents,omitempty"`
+	Policy       *PolicySummary `json:"policy,omitempty"`
+	Sessions     []Session      `json:"sessions,omitempty"`
+	Removed      []SessionKey   `json:"removed,omitempty"`
+	Full         bool           `json:"full,omitempty"`
+	Features     []string       `json:"features,omitempty"`
+	RequestID    string         `json:"request_id,omitempty"`
 	// TraceID carries the hub HTTP request id across the host link. It is
 	// optional and never used as a metric label.
 	TraceID string    `json:"trace_id,omitempty"`
