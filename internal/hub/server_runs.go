@@ -58,15 +58,15 @@ func (s *Server) cleanupRunState(runID string) {
 }
 
 func (s *Server) setRunState(id, state string) {
-	// The database decides atomically: once a run has an end time, a late
-	// non-terminal transition (run.started after the start timeout) must not
-	// reopen it in memory either. Terminal states keep their existing
-	// last-writer-wins behavior.
+	rs := s.runState(id)
+	// Hold the run lock across the conditional update: a competing terminal
+	// transition either commits first (and this update is refused) or waits for
+	// the memory publication, so memory and database cannot diverge.
+	rs.mu.Lock()
 	if !s.store.UpdateRunState(id, state) && !terminalRunState(state) {
+		rs.mu.Unlock()
 		return
 	}
-	rs := s.runState(id)
-	rs.mu.Lock()
 	rs.state = state
 	rs.mu.Unlock()
 	s.store.SyncTaskRunState(id, state)
