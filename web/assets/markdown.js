@@ -81,12 +81,15 @@ function normalizeLang(lang) {
   return LANGUAGE_ALIASES[value] || value;
 }
 
-function commentPattern(lang) {
-  if (['python', 'bash', 'yaml', 'toml', 'ruby'].includes(lang)) return '#[^\\n]*';
-  if (lang === 'sql') return '--[^\\n]*';
-  if (lang === 'html' || lang === 'xml') return '<!--[\\s\\S]*?-->';
+// Comment syntax per language. A block comment only runs until its closing
+// marker; once none is found the tokenizer stops looking instead of rescanning
+// the rest of the input at every marker.
+function commentSyntax(lang) {
+  if (['python', 'bash', 'yaml', 'toml', 'ruby'].includes(lang)) return { line: '#' };
+  if (lang === 'sql') return { line: '--' };
+  if (lang === 'html' || lang === 'xml') return { blockOpen: '<!--', blockClose: '-->' };
   if (['javascript', 'typescript', 'go', 'rust', 'java', 'csharp', 'cpp', 'c', 'php', 'css'].includes(lang)) {
-    return '\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*';
+    return { line: '//', blockOpen: '/*', blockClose: '*/' };
   }
   return null;
 }
@@ -95,37 +98,109 @@ function wrapToken(text, cls) {
   return `<span class="tok-${cls}">${escapeHtml(text)}</span>`;
 }
 
-/** Highlight one code block. Unknown languages are escaped but not coloured. */
+const isDigit = (ch) => ch >= '0' && ch <= '9';
+const isWordChar = (code) => (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+const identStart = (code) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36;
+const identPart = (code) => identStart(code) || (code >= 48 && code <= 57);
+
+/** Highlight one code block. Unknown languages are escaped but not coloured.
+ *  The scan is one linear pass: every character is visited once and a failed
+ *  string or block-comment scan is never repeated for the same kind. */
 export function highlightCode(code, lang) {
   const language = normalizeLang(lang);
   if (language === 'diff' || language === 'patch') return highlightDiff(code);
   const keywords = new Set((KEYWORDS[language] || '').split(/\s+/).filter(Boolean));
-  const comment = commentPattern(language);
-  const parts = [];
-  if (comment) parts.push(`(${comment})`);
-  // The string/number groups shift by one when a comment group is present.
-  const groupOffset = comment ? 1 : 0;
-  parts.push(`("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\\x60(?:\\\\.|[^\\x60\\\\])*\\x60)`);
-  parts.push('(\\b\\d+(?:\\.\\d+)?\\b)');
-  parts.push('([A-Za-z_$][A-Za-z0-9_$]*)');
-  const re = new RegExp(parts.join('|'), 'g');
+  const syntax = commentSyntax(language);
   const source = String(code ?? '');
+  const size = source.length;
+  // Starts before the recorded position cannot begin a string: a failed scan
+  // proved that no unescaped closing quote exists between it and that
+  // position, so caching the furthest failure keeps the pass linear.
+  const noStringBefore = { '"': 0, "'": 0, '`': 0 };
+  let noBlockComment = false;
   let out = '';
-  let last = 0;
-  let match;
-  while ((match = re.exec(source))) {
-    out += escapeHtml(source.slice(last, match.index));
-    const token = match[0];
-    if (comment && match[1] !== undefined) out += wrapToken(token, 'com');
-    else if (match[1 + groupOffset] !== undefined) out += wrapToken(token, 'str');
-    else if (match[2 + groupOffset] !== undefined) out += wrapToken(token, 'num');
-    else if (keywords.has(token)) out += wrapToken(token, 'key');
-    else if (LITERALS.has(token)) out += wrapToken(token, 'lit');
-    else out += escapeHtml(token);
-    last = match.index + token.length;
+  let plain = 0;
+  let i = 0;
+  const token = (end, cls) => {
+    out += escapeHtml(source.slice(plain, i)) + wrapToken(source.slice(i, end), cls);
+    i = end;
+    plain = end;
+  };
+  while (i < size) {
+    const ch = source[i];
+    if (syntax?.blockOpen && !noBlockComment && source.startsWith(syntax.blockOpen, i)) {
+      const close = source.indexOf(syntax.blockClose, i + syntax.blockOpen.length);
+      if (close < 0) {
+        noBlockComment = true;
+      } else {
+        token(close + syntax.blockClose.length, 'com');
+        continue;
+      }
+    }
+    if (syntax?.line && source.startsWith(syntax.line, i)) {
+      let end = source.indexOf('\n', i);
+      if (end < 0) end = size;
+      token(end, 'com');
+      continue;
+    }
+    if ((ch === '"' || ch === "'" || ch === '`') && i >= noStringBefore[ch]) {
+      let j = i + 1;
+      let failure = -1;
+      while (j < size) {
+        const next = source[j];
+        if (next === '\\') {
+          const escaped = source[j + 1];
+          if (escaped === undefined || escaped === '\n' || escaped === '\r' || escaped === '\u2028' || escaped === '\u2029') {
+            // The old token regex used "\\." which cannot match a line
+            // terminator; keep that behavior exactly.
+            failure = j;
+            break;
+          }
+          j += 2;
+          continue;
+        }
+        if (next === ch) break;
+        j += 1;
+      }
+      if (failure < 0 && j < size) {
+        token(j + 1, 'str');
+        continue;
+      }
+      if (failure < 0) failure = size;
+      if (failure > noStringBefore[ch]) noStringBefore[ch] = failure;
+      i += 1;
+      continue;
+    }
+    if (isDigit(ch) && !isWordChar(source.charCodeAt(i - 1))) {
+      let j = i;
+      while (j < size && isDigit(source[j])) j += 1;
+      let end = -1;
+      if (source[j] === '.' && isDigit(source[j + 1])) {
+        let k = j + 1;
+        while (k < size && isDigit(source[k])) k += 1;
+        if (!isWordChar(source.charCodeAt(k))) end = k;
+      }
+      // The regex preferred the longest form that ends on a word boundary,
+      // falling back from "1.5x" to "1".
+      if (end < 0 && !isWordChar(source.charCodeAt(j))) end = j;
+      if (end > 0) {
+        token(end, 'num');
+        continue;
+      }
+    }
+    const code = source.charCodeAt(i);
+    if (identStart(code)) {
+      let j = i + 1;
+      while (j < size && identPart(source.charCodeAt(j))) j += 1;
+      const word = source.slice(i, j);
+      if (keywords.has(word)) token(j, 'key');
+      else if (LITERALS.has(word)) token(j, 'lit');
+      else i = j;
+      continue;
+    }
+    i += 1;
   }
-  out += escapeHtml(source.slice(last));
-  return out;
+  return out + escapeHtml(source.slice(plain));
 }
 
 function highlightDiff(code) {
