@@ -233,17 +233,16 @@ func sqliteTableExistsErr(db *sql.DB, table string) (bool, error) {
 }
 
 func sqliteTableColumns(db *sql.DB, table string) map[string]bool {
-	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	// Parameterized table-valued pragma: a table name can never become SQL.
+	rows, err := db.Query(`SELECT name FROM pragma_table_info(?)`, table)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
 	columns := map[string]bool{}
 	for rows.Next() {
-		var cid, notNull, primaryKey int
-		var name, columnType string
-		var defaultValue any
-		if rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey) == nil {
+		var name string
+		if rows.Scan(&name) == nil {
 			columns[name] = true
 		}
 	}
