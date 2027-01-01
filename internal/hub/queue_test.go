@@ -2,8 +2,11 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -190,4 +193,107 @@ func TestPromptQueueRejectsLeaseMismatch(t *testing.T) {
 		items, err := hub.store.ListPromptQueue(run.ID)
 		return err == nil && len(items) == 1 && items[0].State == "failed" && items[0].LastError != ""
 	})
+}
+
+func TestPromptQueueCapIsAtomicUnderConcurrency(t *testing.T) {
+	hub := newAPITestHub(t, Config{})
+	hub.setupOK()
+	owner := hub.testOwner()
+	hostID, err := hub.store.CreateHost(owner.ID, "queue-cap", make([]byte, 32), "linux", "amd64", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, _, err := hub.store.ReplaceHostSessions(hostID, []protocol.Session{{
+		Agent: "codex", NativeID: "queue-cap-session", Title: "Cap", Cwd: "/work/cap",
+		State: protocol.StateIdle, CreatedAt: now, UpdatedAt: now,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	sess := sessionViewByNative(t, hub, owner, hostID, "queue-cap-session")
+	runID := newID()
+	if err := hub.store.CreateRun(runID, sess.ID, hostID, protocol.ModeStructured, owner.ID, "device-1"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxPromptQueueItems-1; i++ {
+		if _, err := hub.store.EnqueuePrompt(runID, owner.ID, "device-1", fmt.Sprintf("queued %d", i), nil, nil, maxQueuedRunBytes); err != nil {
+			t.Fatalf("seed item %d: %v", i, err)
+		}
+	}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, err := hub.store.EnqueuePrompt(runID, owner.ID, "device-1", fmt.Sprintf("race %d", i), nil, nil, maxQueuedRunBytes)
+			errs <- err
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	accepted, full := 0, 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, errPromptQueueFull):
+			full++
+		default:
+			t.Fatalf("unexpected enqueue error: %v", err)
+		}
+	}
+	if accepted != 1 || full != workers-1 {
+		t.Fatalf("queue cap race: accepted=%d full=%d, want 1/%d", accepted, full, workers-1)
+	}
+	var pending int
+	if err := hub.store.db.QueryRow(`SELECT COUNT(*) FROM prompt_queue WHERE run_id=? AND state IN ('queued','sending')`, runID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != maxPromptQueueItems {
+		t.Fatalf("pending queue items: got %d, want %d", pending, maxPromptQueueItems)
+	}
+}
+
+func TestPromptQueueHandlerReturnsQueueLimit(t *testing.T) {
+	hub := newSetupHub(t)
+	signer, err := OpenHubSigner(filepath.Join(t.TempDir(), "signing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.server.SetSigner(signer)
+	owner := hub.testOwner()
+	host := startFakeHost(t, hub, owner, "queue-full-host")
+	host.setAnswer(func(method string, params json.RawMessage) (any, string) {
+		return map[string]any{}, ""
+	})
+	now := time.Now()
+	host.send(protocol.Envelope{Type: "sessions", Full: true, Sessions: []protocol.Session{{
+		Agent: "codex", NativeID: "queue-full-native", Title: "Full", Cwd: "/work/full",
+		State: protocol.StateIdle, CreatedAt: now, UpdatedAt: now,
+	}}})
+	waitFor(t, "full queue session", func() bool {
+		list, err := hub.store.ListSessions(owner.ID, host.hostID, "", "", "", "", 10, 0, true)
+		return err == nil && len(list) == 1
+	})
+	sess := sessionViewByNative(t, hub, owner, host.hostID, "queue-full-native")
+	status, body := hub.do(nil, http.MethodPost, "/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"mode": "structured"}, nil)
+	expectStatus(t, status, http.StatusAccepted, body, "full queue run")
+	var run protocol.RunView
+	if err := json.Unmarshal(body, &run); err != nil {
+		t.Fatal(err)
+	}
+	host.waitCommand(t, "run.start")
+	for i := 0; i < maxPromptQueueItems; i++ {
+		if _, err := hub.store.EnqueuePrompt(run.ID, owner.ID, "device", "queued", nil, nil, maxQueuedRunBytes); err != nil {
+			t.Fatalf("seed item %d: %v", i, err)
+		}
+	}
+	status, body = hub.do(nil, http.MethodPost, "/api/v1/runs/"+run.ID+"/queue", map[string]any{"text": "overflow"}, nil)
+	expectStatus(t, status, http.StatusTooManyRequests, body, "full queue rejection")
+	if !jsonContains(body, `"reason":"queue_limit"`) {
+		t.Fatalf("queue limit reason missing: %s", body)
+	}
 }

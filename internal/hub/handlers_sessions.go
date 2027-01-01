@@ -634,10 +634,13 @@ func (s *Server) startRun(u User, d Device, sess protocol.SessionView, action, c
 	if cwd == "" && action != protocol.ActionNew {
 		return protocol.RunView{}, errors.New("session has no working directory")
 	}
-	if err := s.checkRunLimits(u.ID, sess.HostID, cwd); err != nil {
-		return protocol.RunView{}, err
+	s.runStartMu.Lock()
+	err := s.checkRunLimits(u.ID, sess.HostID, cwd)
+	if err == nil {
+		err = s.store.CreateRunAt(id, sess.ID, sess.HostID, cwd, mode, u.ID, d.ID)
 	}
-	if err := s.store.CreateRunAt(id, sess.ID, sess.HostID, cwd, mode, u.ID, d.ID); err != nil {
+	s.runStartMu.Unlock()
+	if err != nil {
 		if errors.Is(err, errRunAlreadyActive) {
 			if activeRun, active := s.store.ActiveRunForSession(sess.ID); active {
 				return protocol.RunView{}, activeRunConflict{runID: activeRun}

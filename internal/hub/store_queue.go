@@ -12,10 +12,16 @@ import (
 // errQueueByteBudget reports that a queue mutation would exceed maxBytes.
 var errQueueByteBudget = errors.New("prompt queue byte budget is full")
 
+// errPromptQueueFull reports that a run already has the maximum pending items.
+var errPromptQueueFull = errors.New("prompt queue is full")
+
+// maxPromptQueueItems bounds the pending and in-flight items of one run.
+const maxPromptQueueItems = 100
+
 // EnqueuePrompt stores one prompt at the end of a run's queue. Options may
 // contain bounded attachments; they are stored as JSON only on the hub. The
-// byte budget is checked inside the insert transaction so concurrent requests
-// cannot all pass a stale check.
+// item cap and byte budget are checked inside the insert transaction so
+// concurrent requests cannot all pass a stale check.
 func (s *Store) EnqueuePrompt(runID, userID, deviceID, text string, options *protocol.PromptOptions, scheduledAt *time.Time, maxBytes int64) (protocol.PromptQueueItem, error) {
 	rawOptions := ""
 	if options != nil {
@@ -40,6 +46,13 @@ func (s *Store) EnqueuePrompt(runID, userID, deviceID, text string, options *pro
 	}
 	if used+int64(len(text))+int64(len(rawOptions)) > maxBytes {
 		return protocol.PromptQueueItem{}, errQueueByteBudget
+	}
+	var pending int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM prompt_queue WHERE run_id=? AND state IN ('queued','sending')`, runID).Scan(&pending); err != nil {
+		return protocol.PromptQueueItem{}, err
+	}
+	if pending >= maxPromptQueueItems {
+		return protocol.PromptQueueItem{}, errPromptQueueFull
 	}
 	var position int
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(position),0)+1 FROM prompt_queue WHERE run_id=?`, runID).Scan(&position); err != nil {
@@ -301,13 +314,6 @@ func (s *Store) HasQueuedPrompts() (bool, error) {
 		return false, err
 	}
 	return n > 0, nil
-}
-
-// CountQueuedPrompts bounds one run's queue before a new item is accepted.
-func (s *Store) CountQueuedPrompts(runID string) int {
-	var n int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM prompt_queue WHERE run_id=? AND state IN ('queued','sending')`, runID).Scan(&n)
-	return n
 }
 
 // promptQueueBytesQuery measures UTF-8 bytes via CAST(... AS BLOB); SQLite

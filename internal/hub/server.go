@@ -78,6 +78,10 @@ type Server struct {
 
 	permMu sync.Mutex
 	perms  map[string]permissionEntry
+
+	// Serializes the concurrency-limit counts with the run insert so two
+	// concurrent starts cannot both observe an open slot.
+	runStartMu sync.Mutex
 }
 
 type permissionEntry struct {
