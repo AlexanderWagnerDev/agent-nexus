@@ -142,10 +142,6 @@ func (s *Server) handleAddPromptQueue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
-	if s.store.CountQueuedPrompts(run.ID) >= 100 {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "prompt queue is full", "reason": "queue_limit"})
-		return
-	}
 	scheduled, msg := parseQueueSchedule(req.ScheduledAt)
 	if msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
@@ -153,6 +149,10 @@ func (s *Server) handleAddPromptQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err := s.store.EnqueuePrompt(run.ID, u.ID, deviceFrom(r).ID, strings.TrimSpace(req.Text), req.Options, scheduled, maxQueuedRunBytes)
 	if err != nil {
+		if errors.Is(err, errPromptQueueFull) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "reason": "queue_limit"})
+			return
+		}
 		if errors.Is(err, errQueueByteBudget) {
 			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "reason": "queue_bytes"})
 			return
