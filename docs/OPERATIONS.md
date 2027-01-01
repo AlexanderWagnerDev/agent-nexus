@@ -1,6 +1,6 @@
 # AgentNexus — Operations
 
-Practical runbook for the v0.1.27 release. It describes what the code does and what has actually
+Practical runbook for the v0.1.28 release. It describes what the code does and what has actually
 been tested, not the 1.0 target.
 
 ## Data locations
@@ -24,8 +24,8 @@ on macOS. Native agent sessions stay in the agents' own stores; the hub never re
 ## Docker image (GHCR and Docker Hub)
 
 Images are published to [Docker Hub](https://hub.docker.com/r/alexanderwagnerdev/agent-nexus).
-`latest` follows the newest stable release, `v0.1.27`/`0.1.27` pin the current release
-(`v0.1.26`/`0.1.26` the previous, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`,
+`latest` follows the newest stable release, `v0.1.28`/`0.1.28` pin the current release
+(`v0.1.27`/`0.1.27` the previous, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`,
 `v0.1.19`/`0.1.19`, `v0.1.18`/`0.1.18`, `v0.1.17`/`0.1.17`, `v0.1.6`/`0.1.6`, `v0.1.5`/`0.1.5`,
 `v0.1.4`/`0.1.4`, `v0.1.3`/`0.1.3`, `v0.1.2`/`0.1.2`, `v0.1.1`/`0.1.1` and `v0.1.0`/`0.1.0` the
 earlier ones), `alpha` tracks `main`, and `sha-<short>` pins a commit.
@@ -34,7 +34,7 @@ earlier ones), `alpha` tracks `main`, and `sha-<short>` pins a commit.
 docker pull alexanderwagnerdev/agent-nexus:latest
 ```
 
-Use `:v0.1.27` or `:sha-167a829` when a fixed build is required.
+Use `:v0.1.28` or `:sha-167a829` when a fixed build is required.
 
 The Docker Hub push in `.github/workflows/docker.yml` needs two repository secrets:
 `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub personal access token with read/write
@@ -68,8 +68,8 @@ file, and set:
   exists.
 - `NEXUS_TRUSTED_PROXIES` - addresses/CIDRs whose `X-Forwarded-For` header is honoured. Loopback is
   always trusted; set this to the proxy network.
-- `NEXUS_TAG` - `latest` for the stable release channel, `alpha` for `main`, `v0.1.27`/`0.1.27` for
-  the current release (`v0.1.26`/`0.1.26` the previous stable release, `v0.1.22`/`0.1.22`,
+- `NEXUS_TAG` - `latest` for the stable release channel, `alpha` for `main`, `v0.1.28`/`0.1.28` for
+  the current release (`v0.1.27`/`0.1.27` the previous stable release, `v0.1.22`/`0.1.22`,
   `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`, `v0.1.19`/`0.1.19`, `v0.1.18`/`0.1.18`,
   `v0.1.17`/`0.1.17`, `v0.1.16`/`0.1.16`, `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`,
   `v0.1.13`/`0.1.13`, `v0.1.12`/`0.1.12`, `v0.1.11`/`0.1.11`, `v0.1.10`/`0.1.10`, `v0.1.9`/`0.1.9`,

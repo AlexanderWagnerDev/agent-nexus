@@ -3,7 +3,7 @@
 A self-hosted control plane to discover, manage, and continue existing AI coding-agent sessions
 across Windows, Linux, and macOS.
 
-> **Status: v0.1.27 - current release.** Hub, host daemon, SAS host pairing, native session
+> **Status: v0.1.28 - current release.** Hub, host daemon, SAS host pairing, native session
 > discovery, terminal resume, OpenCode/Codex structured chat, Claude through an ACP adapter,
 > structured OpenCode/Codex/ACP forks, projects, pinned sessions, notification inbox and external
 > channels, passkeys, Web Push with per-host preferences, transcript export and search, read-only
@@ -21,11 +21,11 @@ across Windows, Linux, and macOS.
 > [What works today](#what-works-today), [VERIFICATION.md](docs/VERIFICATION.md) and
 > [Roadmap status](#roadmap-status).
 
-**v0.1.27 is the current release; v0.1.0 was the first official release.** Releases are published
+**v0.1.28 is the current release; v0.1.0 was the first official release.** Releases are published
 through the manual release workflow as
 [GitHub releases](https://github.com/AlexanderWagnerDev/agent-nexus/releases) with signed archives
-and as multi-arch container images tagged `v0.1.27`, `0.1.27`, `latest` and `alpha`; the v0.1.0
-through v0.1.26 releases remain available under their own tags (`v0.1.7` was withdrawn after a
+and as multi-arch container images tagged `v0.1.28`, `0.1.28`, `latest` and `alpha`; the v0.1.0
+through v0.1.27 releases remain available under their own tags (`v0.1.7` was withdrawn after a
 Windows hidden-start regression). The `alpha` tag continues to move with `main` as the development
 channel. Official tags and releases still require explicit maintainer approval. See
 [docs/RELEASING.md](docs/RELEASING.md) for the release procedure and [CHANGELOG.md](CHANGELOG.md)
@@ -223,14 +223,14 @@ available:
 make build          # produces bin/nexus-hub, bin/nexusd and bin/nexus
 ```
 
-Official images are published for the v0.1.27 release:
+Official images are published for the v0.1.28 release:
 
 ```bash
 docker pull alexanderwagnerdev/agent-nexus:latest
 ```
 
-`latest` follows the newest stable release; `v0.1.27` and `0.1.27` pin this release;
-`v0.1.26`/`0.1.26` stays the previous stable release, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`,
+`latest` follows the newest stable release; `v0.1.28` and `0.1.28` pin this release;
+`v0.1.27`/`0.1.27` stays the previous stable release, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`,
 `v0.1.20`/`0.1.20`, `v0.1.17`/`0.1.17`, `v0.1.16`/`0.1.16`, `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`,
 `v0.1.13`/`0.1.13`, `v0.1.12`/`0.1.12`, `v0.1.11`/`0.1.11`, `v0.1.10`/`0.1.10`, `v0.1.9`/`0.1.9`,
 `v0.1.8`/`0.1.8`, `v0.1.6`/`0.1.6`, `v0.1.5`/`0.1.5`, `v0.1.4`/`0.1.4`, `v0.1.3`/`0.1.3`,
@@ -278,7 +278,7 @@ To build the image from this checkout instead of pulling it, add the development
 `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
 
 Caddy terminates TLS; the hub is not exposed directly. See [deploy/Caddyfile](deploy/Caddyfile).
-Multi-arch images are published as `alexanderwagnerdev/agent-nexus:latest`, with `v0.1.27`/`0.1.27`
+Multi-arch images are published as `alexanderwagnerdev/agent-nexus:latest`, with `v0.1.28`/`0.1.28`
 for the release and `alpha` for `main`; see [docs/OPERATIONS.md](docs/OPERATIONS.md) for Portainer
 and reverse-proxy setups.
 
@@ -341,7 +341,7 @@ Remote control of a coding agent is remote code execution. AgentNexus treats it 
 - Security-relevant actions go to a hash-chained hub audit log and a local JSONL host audit log.
 
 **Before exposing the hub to the internet**, put it behind a TLS reverse proxy, register a passkey,
-keep a strong password + TOTP fallback, and read [docs/SECURITY.md](docs/SECURITY.md). This v0.1.27
+keep a strong password + TOTP fallback, and read [docs/SECURITY.md](docs/SECURITY.md). This v0.1.28
 build has not received an external security audit. Hub-to-host commands are signed and native
 clients can opt into device-signed writes, but the browser UI remains cookie-authenticated,
 host-side device-identity verification is not implemented, and PostgreSQL is not implemented; do not

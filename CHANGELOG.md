@@ -6,6 +6,29 @@ All notable changes to AgentNexus are documented in this file. The format follow
 
 ## [Unreleased]
 
+## [0.1.28] - 2027-01-01
+
+### Changed
+
+- Dependency updates: `golang.org/x/crypto` v0.62.0, `github.com/coder/websocket` v1.8.17,
+  `github.com/klauspost/compress` v1.21.0, Playwright 1.66.1 and the CodeQL action.
+- The host list and host detail views refresh in place on host events instead of rebuilding the shell
+  and replacing the list, so live updates and host actions no longer flicker the page or repaint a
+  different route.
+- The copyright headers were updated to 2027, and the Markdown formatting workflow now runs on a
+  schedule without failing on repositories with no tracked Markdown files.
+
+### Fixed
+
+- Hub: the 100-item prompt queue cap is enforced inside the enqueue transaction, and the configured
+  per-host, per-user and per-project concurrency ceilings are checked together with the run insert,
+  so concurrent requests can no longer exceed either limit.
+- Host: the Windows update helper stops only the daemon whose executable path matches the update
+  target (by PID) instead of every `nexusd.exe`, so updating one installation cannot terminate
+  another instance.
+- Host: SQLite table-column discovery uses a bound table-valued pragma parameter instead of
+  concatenating the table name into the query.
+
 ## [0.1.27] - 2026-12-11
 
 ### Changed

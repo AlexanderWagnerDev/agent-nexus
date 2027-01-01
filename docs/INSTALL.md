@@ -65,7 +65,7 @@ with a small `/tmp`, no capabilities, and an IPv6 bridge (`agentnexus-net`). IPv
 Docker daemon to have IPv6 enabled; adjust or remove the IPv6 `ipam` entry if your engine does not.
 
 The stack includes WUD labels. `latest` follows the newest stable release, `alpha` tracks `main`,
-`sha-<short>` pins a commit and `v0.1.27` (or `0.1.27`) pins the current release (`v0.1.26`/`0.1.26`
+`sha-<short>` pins a commit and `v0.1.28` (or `0.1.28`) pins the current release (`v0.1.27`/`0.1.27`
 the previous stable release, `v0.1.22`/`0.1.22`, `v0.1.21`/`0.1.21`, `v0.1.20`/`0.1.20`,
 `v0.1.18`/`0.1.18`, `v0.1.17`/`0.1.17`, `v0.1.16`/`0.1.16`, `v0.1.15`/`0.1.15`, `v0.1.14`/`0.1.14`,
 `v0.1.13`/`0.1.13`, `v0.1.12`/`0.1.12`, `v0.1.11`/`0.1.11`, `v0.1.10`/`0.1.10`, `v0.1.9`/`0.1.9`,
