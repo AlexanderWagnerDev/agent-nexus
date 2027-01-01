@@ -413,4 +413,4 @@ Detailed acceptance criteria remain in [docs/ROADMAP.md](docs/ROADMAP.md). The s
 
 ## License
 
-[MIT](LICENSE) © 2026 AlexanderWagnerDev
+[MIT](LICENSE) © 2027 AlexanderWagnerDev
