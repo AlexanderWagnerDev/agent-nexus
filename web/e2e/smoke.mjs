@@ -97,6 +97,9 @@ async function run() {
       });
     });
     await page.goto(`${baseURL}/#/devices`, { waitUntil: 'networkidle' });
+    // Hash navigation resolves before the async devices view attaches its click
+    // handlers; wait for the fetched table so #pair-device is wired.
+    await page.waitForSelector('.devices-table');
     const pairingRequest = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('pairing request was not issued')), 5000);
       pairingStarted = () => { clearTimeout(timer); resolve(); };
