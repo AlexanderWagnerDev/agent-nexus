@@ -42,10 +42,23 @@ function updateStateLabel(update) {
 }
 
 export async function pageHostDetail(id) {
+  return renderHostDetail(id, false);
+}
+
+// A refresh keeps the shell in place. Rebuilding it on every host.updated
+// event made the page flicker.
+async function renderHostDetail(id, refresh) {
   const pageGen = state.pageGen;
-  renderShell('hosts');
-  const view = setPage(t('Host'), '', '');
-  view.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  if (!refresh) {
+    renderShell('hosts');
+    setPage(t('Host'), '', '');
+  } else if (!document.getElementById('host-new-session')) {
+    // A stale refresh (an action that resolved after navigation) must not
+    // repaint another page.
+    return;
+  }
+  const view = document.getElementById('view');
+  if (!refresh) view.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
   let data;
   try {
     data = await api(`/hosts/${encodeURIComponent(id)}`);
@@ -207,7 +220,7 @@ export async function pageHostDetail(id) {
     try {
       await api(`/hosts/${encodeURIComponent(h.id)}/favorite`, { method: h.favorite ? 'DELETE' : 'PUT' });
       toast(h.favorite ? t('Host unpinned') : t('Host pinned'));
-      pageHostDetail(h.id);
+      renderHostDetail(h.id, true);
     } catch (err) { toast(err.message, true); }
   });
   document.getElementById('host-share')?.addEventListener('click', () => shareHostDialog(h));
@@ -239,7 +252,7 @@ export async function pageHostDetail(id) {
     try {
       await api(`/hosts/${encodeURIComponent(h.id)}/update/install`, { method: 'POST' });
       toast(t('Installation requested'));
-      pageHostDetail(h.id).catch(() => {});
+      renderHostDetail(h.id, true).catch(() => {});
     } catch (err) {
       toast(err.message, true);
       button.disabled = false;
@@ -255,7 +268,7 @@ export async function pageHostDetail(id) {
         await ensureStepUp();
         await api(`/hosts/${encodeURIComponent(h.id)}/update/config`, { method: 'POST', body: { allow_remote_install: enable } });
         toast(enable ? t('Remote installation enabled') : t('Remote installation disabled'));
-        pageHostDetail(h.id).catch(() => {});
+        renderHostDetail(h.id, true).catch(() => {});
       } catch (err) {
         toast(err.message, true);
         button.disabled = false;
@@ -276,7 +289,7 @@ export async function pageHostDetail(id) {
     box.innerHTML = `<div class="empty compact"><span class="spinner"></span>${t('Checking...')}</div>`;
     try {
       await api(`/hosts/${encodeURIComponent(h.id)}/update`);
-      await pageHostDetail(h.id);
+      await renderHostDetail(h.id, true);
     } catch (err) {
       box.innerHTML = `<div class="notice error small">${esc(err.message)}</div>`;
       toast(err.message, true);
@@ -297,7 +310,7 @@ export async function pageHostDetail(id) {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       // A pending refresh must not repaint the host page over a newer route.
-      if (pageGen === state.pageGen) pageHostDetail(h.id).catch(() => {});
+      if (pageGen === state.pageGen) renderHostDetail(h.id, true).catch(() => {});
     }, 800);
   };
   const handler = (msg) => {

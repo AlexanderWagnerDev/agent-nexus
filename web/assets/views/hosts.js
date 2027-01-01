@@ -25,14 +25,23 @@ function indexLabel(index) {
 let hostRefreshTimer = null;
 
 export async function pageHosts() {
+  return renderHostsPage(false);
+}
+
+// A refresh keeps the shell and the current list in place. Rebuilding the
+// whole app on every host.updated event made the page flicker.
+async function renderHostsPage(refresh) {
   const pageGen = state.pageGen;
-  renderShell('hosts');
+  if (!refresh) renderShell('hosts');
+  // A stale refresh (an action that resolved after navigation) must not
+  // repaint another page; the pair button only exists on the hosts page.
+  else if (!document.getElementById('pair-host')) return;
   const view = setPage(t('Hosts'), t('Machines running nexusd. Pairing is always initiated from this hub.'), `<button class="btn small" id="update-all-hosts" type="button" hidden>${t('Update all')}</button><button class="btn primary small" id="pair-host">${t('Pair a host')}</button>`);
-  view.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
-  const [{ hosts }] = await Promise.all([api('/hosts')]);
+  document.getElementById('pair-host').addEventListener('click', pairHostDialog);
+  if (!refresh) view.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  const { hosts } = await api('/hosts');
   if (pageGen !== state.pageGen) return;
   hosts.sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || a.name.localeCompare(b.name));
-  document.getElementById('pair-host').addEventListener('click', pairHostDialog);
   const updateAll = document.getElementById('update-all-hosts');
   if (updateAll) {
     updateAll.hidden = !hosts.some((h) => h.status === 'online' && !h.disabled && !h.pending);
@@ -45,7 +54,7 @@ export async function pageHosts() {
     if (msg.type !== 'host.updated') return;
     clearTimeout(hostRefreshTimer);
     hostRefreshTimer = setTimeout(() => {
-      if (pageGen === state.pageGen) pageHosts().catch(() => {});
+      if (pageGen === state.pageGen) renderHostsPage(true).catch(() => {});
     }, 200);
   };
   onHostUpdated.hostsPage = true;
@@ -89,7 +98,7 @@ export async function pageHosts() {
     try {
       await api(`/hosts/${b.dataset.confirmHost}/confirm`, { method: 'POST' });
       toast(t('Host confirmed'));
-      pageHosts();
+      renderHostsPage(true);
     } catch (err) {
       toast(err.message, true);
     }
@@ -103,7 +112,7 @@ export async function pageHosts() {
       toast(info.available
         ? t('Update available on {name}: {version}', { name: h.name, version: info.latest })
         : t('{name} is up to date.', { name: h.name }));
-      pageHosts();
+      renderHostsPage(true);
     } catch (err) {
       toast(err.message, true);
       b.disabled = false;
@@ -126,7 +135,7 @@ export async function pageHosts() {
         await ensureStepUp();
         await api(`/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: { name: document.getElementById('rename-host-name').value.trim() } });
         toast(t('Host renamed'));
-        pageHosts();
+        renderHostsPage(true);
       } catch (err) { toast(err.message, true); }
     });
   }));
@@ -138,7 +147,7 @@ export async function pageHosts() {
         await ensureStepUp();
         await api(`/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: { disabled: !h.disabled } });
         toast(h.disabled ? t('Host enabled') : t('Host disabled'));
-        pageHosts();
+        renderHostsPage(true);
       } catch (err) { toast(err.message, true); }
     };
     if (h.disabled) { apply(); return; }
@@ -150,14 +159,14 @@ export async function pageHosts() {
     if (!host) return;
     try {
       await api(`/hosts/${encodeURIComponent(host.id)}/favorite`, { method: host.favorite ? 'DELETE' : 'PUT' });
-      pageHosts();
+      renderHostsPage(true);
     } catch (err) { toast(err.message, true); }
   }));
   view.querySelectorAll('[data-revoke-host]').forEach((b) => b.addEventListener('click', () => {
     confirmDanger(t('Revoking this host closes its connection and fails active runs. The daemon must be paired again.'), async () => {
       await api(`/hosts/${b.dataset.revokeHost}`, { method: 'DELETE' });
       toast(t('Host revoked'));
-      pageHosts();
+      renderHostsPage(true);
     });
   }));
 }
@@ -169,7 +178,7 @@ async function installHostUpdate(host) {
         await ensureStepUp();
         await api(`/hosts/${encodeURIComponent(host.id)}/update/install`, { method: 'POST' });
         toast(t('Installation requested'));
-        pageHosts();
+        renderHostsPage(true);
       } catch (err) {
         toast(err.message, true);
       }
@@ -182,7 +191,7 @@ async function installHostUpdate(host) {
       await api(`/hosts/${encodeURIComponent(host.id)}/update/config`, { method: 'POST', body: { allow_remote_install: true } });
       await api(`/hosts/${encodeURIComponent(host.id)}/update/install`, { method: 'POST' });
       toast(t('Remote installation enabled; installation requested'));
-      pageHosts();
+      renderHostsPage(true);
     } catch (err) {
       toast(err.message, true);
     }
@@ -203,7 +212,7 @@ async function updateAllHosts(hosts, button) {
     const targets = fresh.filter((h) => h.status === 'online' && !h.disabled && !h.pending && h.update?.available);
     if (!targets.length) {
       toast(t('No updates available.'));
-      pageHosts();
+      renderHostsPage(true);
       return;
     }
     openUpdateAllDialog(targets);
@@ -248,7 +257,7 @@ function openUpdateAllDialog(targets) {
       closeModal();
       if (ok) toast(t('Update requested on {n} hosts', { n: ok }));
       if (failures.length) toast(failures.join(' · '), true);
-      pageHosts();
+      renderHostsPage(true);
     } catch (err) {
       toast(err.message, true);
     }
