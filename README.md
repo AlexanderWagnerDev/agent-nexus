@@ -468,4 +468,4 @@ what the code does, not what the roadmap intends.
 
 ## License
 
-[MIT](LICENSE) © 2026 AlexanderWagnerDev
+[MIT](LICENSE) © 2027 AlexanderWagnerDev
