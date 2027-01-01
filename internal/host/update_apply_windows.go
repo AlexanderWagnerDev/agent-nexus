@@ -12,14 +12,7 @@ import (
 	"syscall"
 )
 
-func scheduleWindowsUpdate(staged, target string) error {
-	dir, err := ConfigDir()
-	if err != nil {
-		return err
-	}
-	script := filepath.Join(dir, "apply-update.ps1")
-	log := filepath.Join(dir, "update.log")
-	content := `param([string]$NewBinary,[string]$Target,[string]$Task,[string]$Log)
+const windowsUpdateApplyScript = `param([string]$NewBinary,[string]$Target,[string]$Task,[string]$Log)
 $ErrorActionPreference = "Stop"
 if (-not $Log) { $Log = Join-Path $PSScriptRoot "update.log" }
 if (-not $NewBinary) {
@@ -52,6 +45,17 @@ function Wait-TaskState([string]$Expected) {
   }
   return $false
 }
+function Stop-TargetProcess {
+  $want = [IO.Path]::GetFullPath($Target)
+  $name = [IO.Path]::GetFileNameWithoutExtension($Target)
+  foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+    try {
+      if ($proc.Path -and ([IO.Path]::GetFullPath($proc.Path) -ieq $want)) {
+        & taskkill.exe /F /PID $proc.Id 2>$null | Out-Null
+      }
+    } catch {}
+  }
+}
 try {
   $expected = (& $NewBinary version 2>$null) -replace '^nexusd\s+', ''
   if (-not $expected) { throw "the staged binary did not report a version" }
@@ -60,7 +64,7 @@ try {
   if (-not (Wait-TaskState "Ready")) { throw "the running task did not stop" }
   # The task stop may already have ended the daemon; a missing process is not
   # an error and must not abort the replacement.
-  try { taskkill.exe /F /IM nexusd.exe 2>$null | Out-Null } catch {}
+  Stop-TargetProcess
   Start-Sleep -Milliseconds 500
   $copied = $false
   for ($i = 0; $i -lt 30; $i++) {
@@ -104,7 +108,7 @@ try {
   if (Test-Path -LiteralPath $previous) {
     try { schtasks.exe /End /TN $Task | Out-Null } catch {}
     Wait-TaskState "Ready" | Out-Null
-    try { taskkill.exe /F /IM nexusd.exe 2>$null | Out-Null } catch {}
+    Stop-TargetProcess
     Start-Sleep -Milliseconds 500
     for ($i = 0; $i -lt 20; $i++) {
       try {
@@ -125,6 +129,15 @@ try {
   schtasks.exe /Run /TN $Task | Out-Null
   exit 1
 }`
+
+func scheduleWindowsUpdate(staged, target string) error {
+	dir, err := ConfigDir()
+	if err != nil {
+		return err
+	}
+	script := filepath.Join(dir, "apply-update.ps1")
+	log := filepath.Join(dir, "update.log")
+	content := windowsUpdateApplyScript
 	if err := os.WriteFile(script, []byte(content), 0o600); err != nil {
 		return err
 	}
