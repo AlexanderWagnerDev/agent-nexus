@@ -12,9 +12,9 @@ All notable changes to AgentNexus are documented in this file. The format follow
 
 - Dependency updates: `golang.org/x/crypto` v0.62.0, `github.com/coder/websocket` v1.8.17,
   `github.com/klauspost/compress` v1.21.0, Playwright 1.66.1 and the CodeQL action.
-- The host list and host detail views refresh in place on host events instead of rebuilding the shell
-  and replacing the list, so live updates and host actions no longer flicker the page or repaint a
-  different route.
+- The host list and host detail views refresh in place on host events instead of rebuilding the
+  shell and replacing the list, so live updates and host actions no longer flicker the page or
+  repaint a different route.
 - The copyright headers were updated to 2027, and the Markdown formatting workflow now runs on a
   schedule without failing on repositories with no tracked Markdown files.
 

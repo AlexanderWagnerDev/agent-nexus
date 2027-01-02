@@ -3,15 +3,14 @@
 AgentNexus **v0.1.28** is the current release (published 2027-01-01); **v0.1.27** was published on
 2026-12-11, **v0.1.26** on 2026-12-05, **v0.1.25** on 2026-12-04, **v0.1.24** on 2026-12-01,
 **v0.1.23** on 2026-11-30, **v0.1.22** on 2026-11-28, **v0.1.21** on 2026-11-28, **v0.1.20** on
-2026-11-28, **v0.1.19** on
-2026-11-27, **v0.1.18** on 2026-11-25, **v0.1.17** on 2026-11-24, **v0.1.16** on 2026-11-21,
-**v0.1.15** on 2026-11-18, **v0.1.14** on 2026-11-18, **v0.1.13** on 2026-11-17, **v0.1.12** on
-2026-11-17, **v0.1.11** on 2026-11-17, **v0.1.10** on 2026-11-17, **v0.1.9** on 2026-11-17,
-**v0.1.8** on 2026-11-16, **v0.1.6** on 2026-11-16, **v0.1.5** on 2026-11-16, **v0.1.4** on
-2026-11-16, **v0.1.3** on 2026-11-16, **v0.1.2** on 2026-11-16, **v0.1.1** on 2026-11-15, and
-**v0.1.0** was the first official release (published 2026-11-15). **v0.1.7** was withdrawn and its
-release and tag were removed. Later tags and releases still require the maintainer's explicit
-approval.
+2026-11-28, **v0.1.19** on 2026-11-27, **v0.1.18** on 2026-11-25, **v0.1.17** on 2026-11-24,
+**v0.1.16** on 2026-11-21, **v0.1.15** on 2026-11-18, **v0.1.14** on 2026-11-18, **v0.1.13** on
+2026-11-17, **v0.1.12** on 2026-11-17, **v0.1.11** on 2026-11-17, **v0.1.10** on 2026-11-17,
+**v0.1.9** on 2026-11-17, **v0.1.8** on 2026-11-16, **v0.1.6** on 2026-11-16, **v0.1.5** on
+2026-11-16, **v0.1.4** on 2026-11-16, **v0.1.3** on 2026-11-16, **v0.1.2** on 2026-11-16, **v0.1.1**
+on 2026-11-15, and **v0.1.0** was the first official release (published 2026-11-15). **v0.1.7** was
+withdrawn and its release and tag were removed. Later tags and releases still require the
+maintainer's explicit approval.
 
 ## Current policy
 
